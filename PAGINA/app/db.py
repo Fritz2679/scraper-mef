@@ -155,12 +155,12 @@ def guardar(base_id, df):
 # ── caché de lecturas ────────────────────────────────────────────────────────
 # Neon cobra (en el plan gratuito, limita) la transferencia de datos que salen de la base: ~5 GB al mes. Sin caché, cada
 # pestaña que se abría volvía a bajar las tablas completas del departamento. Ahora el servidor guarda en memoria lo que ya
-# leyó y solo vuelve a Neon si la tabla cambió. Para saberlo pide la «versión» de la tabla (unos bytes): los contadores
-# de filas insertadas, actualizadas y borradas que lleva Postgres, el archivo físico de la tabla (cambia con TRUNCATE)
-# y la hora de arranque del servidor de la base (los contadores vuelven a cero al reiniciar). Así se detectan también las
-# cargas que hacen los flujos de GitHub Actions, que escriben directo en Neon. Postgres publica esos contadores al
-# terminar cada transacción (a lo más un segundo después en las cargas largas). Lo que escribe la propia página se borra
-# de la caché en el acto (invalidar). En SQLite (pruebas y uso local) no hay caché.
+# leyó y solo vuelve a Neon si la tabla cambió. Para saberlo pide la «versión» de la tabla (unos bytes): un contador en
+# la tabla cache_versiones que un disparador (trigger) de la propia base sube con cada INSERT, UPDATE, DELETE o TRUNCATE.
+# Así se detectan también las cargas de los flujos de GitHub Actions, que escriben directo en Neon, y la versión no cambia
+# cuando Neon apaga y vuelve a encender la base (lo hace tras 5 minutos sin uso). Si no se pudiera crear el disparador,
+# se usan los contadores de Postgres (pg_stat_user_tables), que vuelven a cero en cada encendido. Lo que escribe la propia
+# página se borra de la caché en el acto (invalidar). En SQLite (pruebas y uso local) no hay caché.
 CACHE_MAX = int(float(os.environ.get("CACHE_MB", "80")) * 2**20)    # memoria total de la caché (el servidor tiene 512 MB)
 CACHE_ITEM_MAX = CACHE_MAX // 3                                      # una lectura más grande no se guarda
 VERSION_CADA_S = 2.0                                                 # la versión de una tabla se vuelve a pedir a lo más cada 2 s
@@ -180,6 +180,36 @@ def invalidar():
         _cache_bytes[0] = 0
 
 
+_con_disparador, _sin_disparador = {}, set()        # tabla -> oid con disparador ya puesto · tablas donde no se pudo
+
+
+def _disparador(cx, tabla, oid):
+    """Crea (una vez por tabla y proceso) el disparador que sube la versión de la tabla en cada escritura. True si quedó.
+    «oid» identifica la tabla: si se borró y se volvió a crear, es otra y necesita su propio disparador."""
+    if _con_disparador.get(tabla) == oid:
+        return True
+    if tabla in _sin_disparador:
+        return False
+    try:
+        with cx.begin_nested():
+            cx.execute(text("CREATE TABLE IF NOT EXISTS cache_versiones (tabla TEXT PRIMARY KEY, v BIGINT NOT NULL DEFAULT 0)"))
+            cx.execute(text("""CREATE OR REPLACE FUNCTION cache_marcar() RETURNS trigger LANGUAGE plpgsql AS $f$
+                BEGIN
+                    INSERT INTO cache_versiones (tabla, v) VALUES (TG_TABLE_NAME, 1)
+                    ON CONFLICT (tabla) DO UPDATE SET v = cache_versiones.v + 1;
+                    RETURN NULL;
+                END $f$"""))
+            cx.execute(text(f'CREATE OR REPLACE TRIGGER cache_marca AFTER INSERT OR UPDATE OR DELETE OR TRUNCATE ON "{tabla}" '
+                            f'FOR EACH STATEMENT EXECUTE FUNCTION cache_marcar()'))
+        cx.commit()
+        _con_disparador[tabla] = oid
+        return True
+    except exc.SQLAlchemyError:
+        cx.rollback()
+        _sin_disparador.add(tabla)
+        return False
+
+
 def _version(tabla):
     """Versión de la tabla en Postgres (cambia con cualquier escritura); None = sin caché (SQLite o no se pudo saber)."""
     m = motor()
@@ -192,8 +222,15 @@ def _version(tabla):
             return v[0]
     try:
         with m.connect() as cx:
-            r = cx.execute(text("SELECT s.n_tup_ins, s.n_tup_upd, s.n_tup_del, c.relfilenode, pg_postmaster_start_time() "
-                                "FROM pg_stat_user_tables s JOIN pg_class c ON c.oid = s.relid WHERE s.relname = :t"), {"t": tabla}).first()
+            oid = cx.execute(text("SELECT to_regclass(:q)::oid"), {"q": f'"{tabla}"'}).scalar()
+            if oid is None:
+                return None                                  # la tabla aún no existe: nada que guardar
+            if _disparador(cx, tabla, oid):
+                n = cx.execute(text("SELECT v FROM cache_versiones WHERE tabla = :t"), {"t": tabla}).scalar()
+                r = ("disparador", oid, n or 0)
+            else:
+                r = cx.execute(text("SELECT s.n_tup_ins, s.n_tup_upd, s.n_tup_del, c.relfilenode, pg_postmaster_start_time() "
+                                    "FROM pg_stat_user_tables s JOIN pg_class c ON c.oid = s.relid WHERE s.relname = :t"), {"t": tabla}).first()
     except exc.SQLAlchemyError:
         CACHE_STATS["version_falla"] += 1
         return None
@@ -234,7 +271,8 @@ def _con_cache(tabla, clave, cargar):
 
 def estado_cache():
     with _cache_lock:
-        return {**CACHE_STATS, "entradas": len(_cache), "mb": round(_cache_bytes[0] / 2**20, 1), "tope_mb": round(CACHE_MAX / 2**20)}
+        return {**CACHE_STATS, "entradas": len(_cache), "mb": round(_cache_bytes[0] / 2**20, 1), "tope_mb": round(CACHE_MAX / 2**20),
+                "con_disparador": len(_con_disparador), "sin_disparador": len(_sin_disparador)}
 
 
 def _filtro(b, deptos, niveles, desde, hasta):

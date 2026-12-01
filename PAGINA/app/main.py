@@ -56,6 +56,9 @@ app.mount("/static", Estaticos(directory=ESTATICOS), name="static")   # solo est
 app.add_middleware(GZipMiddleware, minimum_size=1024, compresslevel=5)
 
 
+SOLO_LECTURA_POST = {"/v1/bcrp/excel"}      # POST que no escriben en la base (arman un Excel con lo que la página ya mostró)
+
+
 @app.middleware("http")
 async def invalidar_cache_al_escribir(request: Request, call_next):
     """Cualquier petición que no sea de lectura (subir, cargar, corregir, borrar) vacía la caché de lecturas de db.py, por
@@ -66,7 +69,7 @@ async def invalidar_cache_al_escribir(request: Request, call_next):
         respuesta = await call_next(request)
     finally:
         db.USAR_CACHE.reset(marca)
-    if not lectura:
+    if not lectura and request.url.path not in SOLO_LECTURA_POST:
         db.invalidar()
     return respuesta
 
