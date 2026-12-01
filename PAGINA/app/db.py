@@ -180,7 +180,9 @@ def invalidar():
         _cache_bytes[0] = 0
 
 
-_con_disparador, _sin_disparador = {}, set()        # tabla -> oid con disparador ya puesto · tablas donde no se pudo
+_con_disparador, _sin_disparador = {}, {}          # tabla -> oid con disparador ya puesto · tabla -> (momento, error)
+_disparador_lock = threading.Lock()                  # de a uno: dos peticiones a la vez chocaban al crear la función
+REINTENTO_S = 300                                    # una tabla donde falló se vuelve a intentar a los 5 minutos
 
 
 def _disparador(cx, tabla, oid):
@@ -188,10 +190,20 @@ def _disparador(cx, tabla, oid):
     «oid» identifica la tabla: si se borró y se volvió a crear, es otra y necesita su propio disparador."""
     if _con_disparador.get(tabla) == oid:
         return True
-    if tabla in _sin_disparador:
+    fallo = _sin_disparador.get(tabla)
+    if fallo and time.monotonic() - fallo[0] < REINTENTO_S:
         return False
+    with _disparador_lock:
+        if _con_disparador.get(tabla) == oid:
+            return True
+        return _crear_disparador(cx, tabla, oid)
+
+
+def _crear_disparador(cx, tabla, oid):
     try:
         with cx.begin_nested():
+            # un candado de la base: tampoco choca con otro proceso (los flujos de GitHub Actions) que lo cree a la vez
+            cx.execute(text("SELECT pg_advisory_xact_lock(hashtext('cache_versiones'))"))
             cx.execute(text("CREATE TABLE IF NOT EXISTS cache_versiones (tabla TEXT PRIMARY KEY, v BIGINT NOT NULL DEFAULT 0)"))
             cx.execute(text("""CREATE OR REPLACE FUNCTION cache_marcar() RETURNS trigger LANGUAGE plpgsql AS $f$
                 BEGIN
@@ -203,10 +215,11 @@ def _disparador(cx, tabla, oid):
                             f'FOR EACH STATEMENT EXECUTE FUNCTION cache_marcar()'))
         cx.commit()
         _con_disparador[tabla] = oid
+        _sin_disparador.pop(tabla, None)
         return True
-    except exc.SQLAlchemyError:
+    except exc.SQLAlchemyError as e:
         cx.rollback()
-        _sin_disparador.add(tabla)
+        _sin_disparador[tabla] = (time.monotonic(), str(getattr(e, "orig", e)).splitlines()[0][:200])
         return False
 
 
@@ -272,7 +285,8 @@ def _con_cache(tabla, clave, cargar):
 def estado_cache():
     with _cache_lock:
         return {**CACHE_STATS, "entradas": len(_cache), "mb": round(_cache_bytes[0] / 2**20, 1), "tope_mb": round(CACHE_MAX / 2**20),
-                "con_disparador": len(_con_disparador), "sin_disparador": len(_sin_disparador)}
+                "con_disparador": len(_con_disparador), "sin_disparador": len(_sin_disparador),
+                "tablas_sin_disparador": {t: err for t, (_, err) in _sin_disparador.items()}}
 
 
 def _filtro(b, deptos, niveles, desde, hasta):
