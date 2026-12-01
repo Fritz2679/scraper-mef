@@ -56,6 +56,21 @@ app.mount("/static", Estaticos(directory=ESTATICOS), name="static")   # solo est
 app.add_middleware(GZipMiddleware, minimum_size=1024, compresslevel=5)
 
 
+@app.middleware("http")
+async def invalidar_cache_al_escribir(request: Request, call_next):
+    """Cualquier petición que no sea de lectura (subir, cargar, corregir, borrar) vacía la caché de lecturas de db.py, por
+    si escribió en la base por un camino que no pasa por db.guardar."""
+    lectura = request.method in ("GET", "HEAD", "OPTIONS")
+    marca = db.USAR_CACHE.set(lectura)                    # la caché solo sirve a las lecturas
+    try:
+        respuesta = await call_next(request)
+    finally:
+        db.USAR_CACHE.reset(marca)
+    if not lectura:
+        db.invalidar()
+    return respuesta
+
+
 class TrabajosPesados:
     """A lo más MAX_PESADOS archivos grandes a la vez (Excel, CSV, ZIP, PPTX, cargas). El servidor tiene medio CPU y
     512 MB: cinco clics impacientes en «Descargar Excel» armaban cinco libros a la vez, se repartían el CPU (todo lo
@@ -316,6 +331,12 @@ def catalogo():
 @app.get("/v1/estado", dependencies=[Depends(acceso)])
 def estado():
     return {"bases": db.disponibilidad(), "ultima_carga": db.ultima_carga(), "hidrologia": hidrologia.hay_datos()}
+
+
+@app.get("/v1/estado/cache", dependencies=[Depends(acceso)])
+def estado_cache():
+    """Caché de lecturas del servidor (db.py): aciertos (sin ir a Neon), lecturas a Neon y memoria usada."""
+    return db.estado_cache()
 
 
 @app.get("/v1/estado/espacio", dependencies=[Depends(acceso)])

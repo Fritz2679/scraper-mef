@@ -4,6 +4,9 @@ import json
 import os
 import re
 import threading
+import time
+from collections import OrderedDict
+from contextvars import ContextVar
 from datetime import datetime, timedelta, timezone
 
 import pandas as pd
@@ -101,6 +104,7 @@ def vaciar(cx, tabla):
         cx.execute(text(f'TRUNCATE TABLE "{tabla}"'))
     else:
         cx.execute(text(f'DELETE FROM "{tabla}"'))
+    invalidar()
 
 
 def reiniciar_motor():
@@ -144,7 +148,93 @@ def guardar(base_id, df):
                 valores = ", ".join(f"(:a{j}, :m{j}, :d{j}, :n{j})" for j in range(len(lote)))
                 cx.execute(text(f'DELETE FROM "{b.tabla}" WHERE (_anio, _mes, _depto, _nivel) IN (VALUES {valores})'), params)
         df[b.columnas + INTERNAS].to_sql(b.tabla, cx, if_exists="append", index=False, chunksize=5000)
+    invalidar()
     return len(df)
+
+
+# ── caché de lecturas ────────────────────────────────────────────────────────
+# Neon cobra (en el plan gratuito, limita) la transferencia de datos que salen de la base: ~5 GB al mes. Sin caché, cada
+# pestaña que se abría volvía a bajar las tablas completas del departamento. Ahora el servidor guarda en memoria lo que ya
+# leyó y solo vuelve a Neon si la tabla cambió. Para saberlo pide la «versión» de la tabla (unos bytes): los contadores
+# de filas insertadas, actualizadas y borradas que lleva Postgres, el archivo físico de la tabla (cambia con TRUNCATE)
+# y la hora de arranque del servidor de la base (los contadores vuelven a cero al reiniciar). Así se detectan también las
+# cargas que hacen los flujos de GitHub Actions, que escriben directo en Neon. Postgres publica esos contadores al
+# terminar cada transacción (a lo más un segundo después en las cargas largas). Lo que escribe la propia página se borra
+# de la caché en el acto (invalidar). En SQLite (pruebas y uso local) no hay caché.
+CACHE_MAX = int(float(os.environ.get("CACHE_MB", "80")) * 2**20)    # memoria total de la caché (el servidor tiene 512 MB)
+CACHE_ITEM_MAX = CACHE_MAX // 3                                      # una lectura más grande no se guarda
+VERSION_CADA_S = 2.0                                                 # la versión de una tabla se vuelve a pedir a lo más cada 2 s
+_cache, _cache_bytes, _versiones = OrderedDict(), [0], {}
+_cache_lock = threading.Lock()
+CACHE_STATS = {"aciertos": 0, "lecturas": 0, "sin_cache": 0, "version_falla": 0}
+# solo las lecturas de la página (peticiones GET; main.py lo activa por petición) usan la caché: las cargas, las subidas,
+# las correcciones y los scripts de GitHub Actions leen siempre directo de la base
+USAR_CACHE = ContextVar("usar_cache", default=False)
+
+
+def invalidar():
+    """Vacía la caché (la llaman las escrituras de la página: cargas, subidas, correcciones)."""
+    with _cache_lock:
+        _cache.clear()
+        _versiones.clear()
+        _cache_bytes[0] = 0
+
+
+def _version(tabla):
+    """Versión de la tabla en Postgres (cambia con cualquier escritura); None = sin caché (SQLite o no se pudo saber)."""
+    m = motor()
+    if m.dialect.name != "postgresql":
+        return None
+    ahora = time.monotonic()
+    with _cache_lock:
+        v = _versiones.get(tabla)
+        if v is not None and ahora - v[1] < VERSION_CADA_S:
+            return v[0]
+    try:
+        with m.connect() as cx:
+            r = cx.execute(text("SELECT s.n_tup_ins, s.n_tup_upd, s.n_tup_del, c.relfilenode, pg_postmaster_start_time() "
+                                "FROM pg_stat_user_tables s JOIN pg_class c ON c.oid = s.relid WHERE s.relname = :t"), {"t": tabla}).first()
+    except exc.SQLAlchemyError:
+        CACHE_STATS["version_falla"] += 1
+        return None
+    valor = tuple(str(x) for x in r) if r else None
+    with _cache_lock:
+        _versiones[tabla] = (valor, ahora)
+    return valor
+
+
+def _con_cache(tabla, clave, cargar):
+    """El DataFrame de «cargar()», guardado en memoria mientras la tabla no cambie. Devuelve siempre una copia."""
+    v = _version(tabla) if USAR_CACHE.get() else None
+    if v is None:
+        CACHE_STATS["sin_cache"] += 1
+        return cargar()
+    clave = (tabla, clave)
+    with _cache_lock:
+        e = _cache.get(clave)
+        if e is not None and e[0] == v:
+            _cache.move_to_end(clave)
+            CACHE_STATS["aciertos"] += 1
+            return e[1].copy()
+    df = cargar()
+    CACHE_STATS["lecturas"] += 1
+    tam = int(df.memory_usage(deep=True).sum())
+    if tam <= CACHE_ITEM_MAX:
+        with _cache_lock:
+            viejo = _cache.pop(clave, None)
+            if viejo is not None:
+                _cache_bytes[0] -= viejo[2]
+            _cache[clave] = (v, df.copy(), tam)
+            _cache_bytes[0] += tam
+            while _cache_bytes[0] > CACHE_MAX and _cache:
+                _, (_, _, t) = _cache.popitem(last=False)          # sale lo que lleva más tiempo sin usarse
+                _cache_bytes[0] -= t
+    return df
+
+
+def estado_cache():
+    with _cache_lock:
+        return {**CACHE_STATS, "entradas": len(_cache), "mb": round(_cache_bytes[0] / 2**20, 1), "tope_mb": round(CACHE_MAX / 2**20)}
 
 
 def _filtro(b, deptos, niveles, desde, hasta):
@@ -177,11 +267,14 @@ def leer(base_id, deptos, niveles, desde, hasta):
     f = _filtro(b, deptos, niveles, desde, hasta)
     if f is None or not existe(b.tabla):
         return pd.DataFrame(columns=b.columnas)
-    with motor().connect() as cx:
-        df = _completar(pd.read_sql(text(f'SELECT * FROM "{b.tabla}" WHERE {f[0]}'), cx, params=f[1]), b)
-    orden = _orden(b)
-    df = df.sort_values(orden, ascending=[False, True] + [True] * (len(orden) - 2), kind="stable")
-    return df[b.columnas].reset_index(drop=True)
+
+    def cargar():
+        with motor().connect() as cx:
+            df = _completar(pd.read_sql(text(f'SELECT * FROM "{b.tabla}" WHERE {f[0]}'), cx, params=f[1]), b)
+        orden = _orden(b)
+        df = df.sort_values(orden, ascending=[False, True] + [True] * (len(orden) - 2), kind="stable")
+        return df[b.columnas].reset_index(drop=True)
+    return _con_cache(b.tabla, ("leer", f[0], tuple(sorted(f[1].items()))), cargar)
 
 
 def muestra(base_id, deptos, niveles, desde, hasta, filas):
@@ -215,11 +308,14 @@ def filas_donde(base_id, donde, params=None):
     b = BASES[base_id]
     if not existe(b.tabla):
         return pd.DataFrame(columns=b.columnas)
-    with motor().connect() as cx:
-        df = _completar(pd.read_sql(text(f'SELECT * FROM "{b.tabla}" WHERE {donde}'), cx, params=params or {}), b)
-    orden = _orden(b)                                    # el mismo orden que leer(): «el primero de cada grupo» no cambia
-    df = df.sort_values(orden, ascending=[False, True] + [True] * (len(orden) - 2), kind="stable")
-    return df[b.columnas].reset_index(drop=True)
+
+    def cargar():
+        with motor().connect() as cx:
+            df = _completar(pd.read_sql(text(f'SELECT * FROM "{b.tabla}" WHERE {donde}'), cx, params=params or {}), b)
+        orden = _orden(b)                                # el mismo orden que leer(): «el primero de cada grupo» no cambia
+        df = df.sort_values(orden, ascending=[False, True] + [True] * (len(orden) - 2), kind="stable")
+        return df[b.columnas].reset_index(drop=True)
+    return _con_cache(b.tabla, ("donde", donde, tuple(sorted((params or {}).items()))), cargar)
 
 
 def filas_guardadas(base_id, depto, anio, meses):
@@ -239,8 +335,11 @@ def leer_todo(base_id):
     b = BASES[base_id]
     if not existe(b.tabla):
         return None
-    with motor().connect() as cx:
-        return _completar(pd.read_sql(text(f'SELECT * FROM "{b.tabla}"'), cx), b)[b.columnas]
+
+    def cargar():
+        with motor().connect() as cx:
+            return _completar(pd.read_sql(text(f'SELECT * FROM "{b.tabla}"'), cx), b)[b.columnas]
+    return _con_cache(b.tabla, ("todo",), cargar)
 
 
 def _completar(df, b):
