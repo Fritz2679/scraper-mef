@@ -21,7 +21,8 @@ Son notebooks de **Google Colab** que extraen datos de ejecución presupuestal d
 ## 2. Inventario de scrapers
 
 **Estructura del repositorio:**
-- `FISCAL/`: scrapers del MEF (este documento, los notebooks y `docs/`).
+- `FISCAL/`: scrapers del MEF y la página web (índice de la carpeta en `FISCAL/README.md`): `notebooks/`, `automatizacion/`
+  (los notebooks en GitHub Actions), `mantenimiento/` (Neon), `docs/` y `api/`.
 - `EXPORT/`: proyecto de exportaciones de Infotrade (notebook y su `.md`).
 - `EMPLEO/`: scraper del empleo formal por región y actividad (Power BI del MTPE), con su `empleo.md`.
 - `PESCA/`: LONG mensual de pesca de Loreto, San Martín y Ucayali desde los Excel de DIREPRO (VBP a precios de 2007), con su `pesca.md`.
@@ -29,14 +30,14 @@ Son notebooks de **Google Colab** que extraen datos de ejecución presupuestal d
 | Notebook | Dato | Nivel de gobierno | Regiones | Ruta de consulta |
 |---|---|---|---|---|
 | `Fiscal_Scraper.ipynb` | Devengado mensual y PIM (unificado) | E, R y M | LOR, SMN, UCA (detalle municipal: `DEPARTAMENTOS_NACIONAL`, o los 25) | ver §12 |
-| `Fiscal_Procesamiento.ipynb` | Workbooks `Fiscal-<Depto>_AUTO.xlsx` y Variaciones alarmantes | E, R y M | LOR, SMN, UCA | lee los CSV del scraper |
+| `Fiscal_Procesamiento.ipynb` | Workbooks `Fiscal-<Depto>_AUTO.xlsx` y Principales variaciones | E, R y M | LOR, SMN, UCA | lee los CSV del scraper |
 | `Fiscal_Proyectos.ipynb` | Top 5 proyectos por función (mensual) | E, R y M | LOR, SMN, UCA | Depto (Meta) → Nivel → Función → Proyecto |
 
 Los seis scrapers anteriores (`DEV_Funcion_*`, `MEF_DEV_Funcion_GobiernoRegional_*`, `PIM_Funcion_*`) se retiraron: `Fiscal_Scraper.ipynb`
 hace lo mismo con los mismos nombres y columnas de archivo. Siguen en el historial de git si hiciera falta consultarlos.
 
 Para abrir cualquiera en Colab:
-`https://colab.research.google.com/github/adriansivina-droid/scraper-mef/blob/main/FISCAL/<NOMBRE>.ipynb`
+`https://colab.research.google.com/github/adriansivina-droid/scraper-mef/blob/main/FISCAL/notebooks/<NOMBRE>.ipynb`
 En el caso del Regional, los paréntesis del nombre van codificados como `%28` y `%29`.
 
 **Estado de las pruebas:**
@@ -247,7 +248,7 @@ Por año, departamento y función: `PIM_SUMA_MUNICIPALIDADES` contra `PIM_REF_FU
 
 - `Fiscal_Scraper.ipynb`: un solo notebook que reemplaza a los scrapers DEV/PIM de LOR-SMN-UCA. Monta Drive y guarda en `MyDrive/Fiscal/Scrapeo/output/` (DEVENGADO por nivel, PIM, CARPETA DE CONTROL).
 - `Fiscal_Procesamiento.ipynb`: lee esos CSV más `Fiscal/Procesamiento/input/IPC.xlsx` y genera `Fiscal-<Depto>_AUTO.xlsx` en `Fiscal/Procesamiento/output/`.
-- **Bloque 6 · Variaciones alarmantes** (en el Procesamiento): crea `Variaciones alarmantes AAAA-MM.xlsx` en la carpeta de Drive `VARIACIONES_FOLDER_ID` (`1LgIhySIoywZDMTGPyD9rvjiBHc1FYvDl`).
+- **Bloque 6 · Principales variaciones** (en el Procesamiento): crea `Principales variaciones AAAA-MM.xlsx` en la carpeta de Drive `VARIACIONES_FOLDER_ID` (`1LgIhySIoywZDMTGPyD9rvjiBHc1FYvDl`).
   - Arriba de cada hoja: el total de inversión de cada nivel de gobierno (G.N., G.R., G.L.) y de los tres juntos, contra el mismo periodo del año anterior. Equivale a la vista del MEF Genérica 6-26 > Mes > Departamento (Meta) > Nivel de Gobierno.
   - Luego, los 5 mayores aumentos y las 5 mayores caídas del devengado de la genérica 2.6, **ordenados por monto en soles corrientes, no por %**.
   - Columnas: `# | Ítem | periodo anterior | periodo actual | Diferencia S/ | Var. %`. `Var. %` es referencial.
@@ -265,7 +266,7 @@ Por año, departamento y función: `PIM_SUMA_MUNICIPALIDADES` contra `PIM_REF_FU
 
 - **`Fiscal_Proyectos.ipynb`** muestra los proyectos detrás de las variaciones. Genera `Proyectos variaciones AAAA-MM.xlsx` en la carpeta de Drive `PROYECTOS_FOLDER_ID` (`1aUFb4bqz3ZU6_5bbTRYl4f0V4-nX2Cy2`).
   - Lee los CSV `DEV Funcion.*` del scraper y, por departamento y nivel, compara el último mes con el mismo mes del año anterior. Solo hace la comparación mensual.
-  - Si el total del nivel subió, toma las 5 funciones de "▲ Mayores aumentos" y consulta el año actual. Si bajó, toma las 5 de "▼ Mayores caídas" y consulta el año anterior. Usa el mismo criterio que Variaciones alarmantes.
+  - Si el total del nivel subió, toma las 5 funciones de "▲ Mayores aumentos" y consulta el año actual. Si bajó, toma las 5 de "▼ Mayores caídas" y consulta el año anterior. Usa el mismo criterio que Principales variaciones.
   - Ruta en el MEF: Genérica 6-26 > Mes > Departamento (Meta) > Nivel > Función > Proyecto (clave `31`). Guarda los 5 proyectos con mayor devengado del mes.
   - 15: Transporte junta los proyectos de las funciones 15 y 16.
   - No cruza proyectos entre años: un proyecto que ya no figura en el año actual aparece en la consulta del año anterior. Lo decidió el usuario.
@@ -273,19 +274,19 @@ Por año, departamento y función: `PIM_SUMA_MUNICIPALIDADES` contra `PIM_REF_FU
 
 ---
 
-## 13. API "Departamento de estudios BCRP-IQT" (`FISCAL/api/`)
+## 13. API "Departamento de estudios BCRP-IQT" (`PAGINA/`)
 
-API interna para que el equipo entre, marque y descargue las bases. Prototipo de diseño: artifact "Explorador API Fiscal" (paleta del proyecto, letra Barlow, fondo blanco). Guía de despliegue en `FISCAL/api/README.md`.
+API interna para que el equipo entre, marque y descargue las bases. Prototipo de diseño: artifact "Explorador API Fiscal" (paleta del proyecto, letra Barlow, fondo blanco). Guía de despliegue en `PAGINA/README.md`.
 
 - **Hosting:** Render (plan Starter) para el API y Neon (plan gratuito) para Postgres, con `render.yaml` en la raíz. Railway se descartó porque tiene cerrado el registro de cuentas nuevas.
 - **Fase 1 (hecha):**
   - FastAPI + Postgres, con acceso por usuario y contraseña (variables `APP_USUARIO` y `APP_CLAVE`).
   - Descarga de 7 bases en Excel (una hoja por base, formato de `PIM_Funcion.xlsx`), CSV o JSON: inversión por función, municipalidad y fuente; PIM por función y municipalidad; gasto por genérica (con la deuda 2.8 desglosada en amortización e intereses) y por fuente.
   - Estado de la base de datos y carga de los archivos del scraper de Colab (el `.zip` de `Scrapeo/output` o `PIM_Funcion.xlsx`).
-  - Pruebas en `FISCAL/api/tests` (SQLite y Postgres).
+  - Pruebas en `PAGINA/tests` (SQLite y Postgres).
 - **Fase 2 (pendiente):** el scraper corre en el servidor, cada mes y a pedido, y escribe directo en la base.
 - **Fase 3 (pendiente):** reportes procesados (cuadros, variaciones, proyectos) generados en el servidor.
-- **Objetivo a largo plazo:** que el API cubra el informe completo de la región (actividad productiva, empleo, sector externo, crédito y depósitos, presupuesto y anexos). Hoja de ruta en `FISCAL/api/README.md`.
+- **Objetivo a largo plazo:** que el API cubra el informe completo de la región (actividad productiva, empleo, sector externo, crédito y depósitos, presupuesto y anexos). Hoja de ruta en `PAGINA/README.md`.
 - Decisiones del usuario: uso interno; actualización mensual; departamentos con casillas; nada de códigos técnicos a la vista; "Estado de los datos" va como tarjeta dentro de "Actualizar base de datos"; se quitó "Qué trae cada base"; el servicio de la deuda va dentro de "Gasto por genérica".
 
 ---
@@ -296,11 +297,11 @@ Es un proyecto aparte, con su propio documento de contexto: **`EXPORT/exportacio
 
 ## Fase 2 · scraper del MEF en el servidor
 
-`Fiscal_Scraper.ipynb` también corre sin Colab en GitHub Actions (`.github/workflows/fiscal_scraper.yml`, días 2 y 21, o
+`Fiscal_Scraper.ipynb` también corre sin Colab en GitHub Actions (`.github/workflows/fiscal_scraper.yml`, día 2 de cada mes, o
 el botón «Actualizar desde el MEF» del API) mediante `FISCAL/automatizacion/scraper_servidor.py`, que ejecuta las celdas
 del notebook y carga `Scrapeo/output` en la base de datos del API (Neon). Al editar el notebook, mantener en el BLOQUE 2
 las variables `PRUEBA_RAPIDA`, `AÑO_INICIO`, `MES_INICIO`, `AÑO_FIN`, `MES_FIN` y `WORKERS` (el servidor las fija) y la ruta
-`/content/drive/MyDrive/Fiscal`. Detalle en `FISCAL/api/README.md`.
+`/content/drive/MyDrive/Fiscal`. Detalle en `PAGINA/README.md`.
 
 `DEPARTAMENTOS_NACIONAL = "TODOS"` (BLOQUE 2): el detalle municipal de la función (DEV Funcion.Municipalidad), PIM Funcion
 y PIM Funcion.Municipalidad se raspan para los 25 departamentos; sus archivos llevan el sufijo «TODOS LOS DEPARTAMENTOS».

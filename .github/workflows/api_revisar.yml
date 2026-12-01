@@ -45,7 +45,8 @@ jobs:
                   print(f"  ejecución {d} {s:9s}: periodo {q.get('periodo')} · real={q.get('real')} · var acum real {t.get('var_acum')} · nominal {t.get('var_acum_nominal')}{' · ' + c['error'] if 'error' in c else ''}")
               for s in ("gasto", "inversion"):
                   for b in get(f"/v1/contraste/ejecucion?departamento={d}&sector={s}").get("contraste", []):
-                      print(f"  contraste {d} {s:9s} {b['bloque']} {b['anio']} {b['nivel']:20s} {b['estado']:13s} MEF {b['mef']:,.0f} · página {b['pagina']:,.0f} · dif {b['dif']:,.0f}")
+                      niv = " · ".join(f"{n['nivel']} {n['estado']}" for n in b.get("niveles", []))
+                      print(f"  contraste {d} {s:9s} {b['bloque']} {b['anio']} {b['estado']:13s} MEF {b['mef']:,.0f} · página {b['pagina']:,.0f} · dif {b['dif']:,.0f} · por nivel: {niv}")
               p = get(f"/v1/proyectos?departamento={d}")
               print(f"  proyectos {d}: {p.get('periodo')} · niveles {len(p.get('proyectos') or [])}")
           PY

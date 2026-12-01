@@ -10,9 +10,10 @@ la variable GOOGLE_APPLICATION_CREDENTIALS (en GitHub, el secreto GOOGLE_DRIVE_C
 entorno. Los widgets (ipywidgets) funcionan sin pantalla: se usa su valor por defecto.
 
 Con PP_ALMACEN=pagina (así corre en GitHub Actions) no se usa Drive: la API de Drive de los notebooks se reemplaza por
-el almacén de la página (FISCAL/api/app/almacen.py, en la base DATABASE_URL), con las mismas carpetas DATA y CONTROL, y
-al terminar se cargan en la página la producción, el canon y el mapa. Antes hay que copiar una vez lo que había en Drive
-(HIDROCARBUROS/automatizacion/migrar_drive.py); con el almacén vacío no corre, para no perder los históricos.
+el almacén (PAGINA/app/almacen.py) en la base DATABASE_URL, con las mismas carpetas DATA y CONTROL, y al terminar se
+arman con DATA las bases de producción, canon y mapa. En GitHub Actions esa base es el SQLite «almacen.sqlite» de la
+Release «hidrocarburos-datos»; publicar_powerbi.py saca de ella los CSV para Power BI. Antes hay que copiar una vez lo
+que había en Neon (pasar_a_github.py); con el almacén vacío no corre, para no perder los históricos.
 """
 import json, os, re, sys, time, types, traceback
 from datetime import date, datetime
@@ -54,11 +55,11 @@ def sustituir_colab():
 
 def usar_almacen_de_la_pagina():
     """«googleapiclient» (discovery.build, http.MediaFileUpload/MediaIoBaseDownload, errors.HttpError) → almacén."""
-    sys.path.insert(0, os.path.join(os.path.dirname(RAIZ), "FISCAL", "api"))
+    sys.path.insert(0, os.path.join(os.path.dirname(RAIZ), "PAGINA"))
     from app import almacen
     if almacen.vacio():
-        sys.exit("El almacén de la página está vacío: corre antes «Hidrocarburos · migrar desde Drive» (una sola vez) "
-                 "para no perder los históricos que estaban en Drive.")
+        sys.exit("El almacén está vacío: corre antes «Hidrocarburos · pasar a GitHub» (una sola vez) "
+                 "para no perder los históricos que estaban en Neon.")
     paquete = types.ModuleType("googleapiclient")
     for nombre, cosas in (("discovery", {"build": almacen.build}),
                           ("http", {"MediaFileUpload": almacen.MediaFileUpload, "MediaIoBaseUpload": almacen.MediaIoBaseUpload,
@@ -69,7 +70,7 @@ def usar_almacen_de_la_pagina():
         setattr(paquete, nombre, m)
         sys.modules[f"googleapiclient.{nombre}"] = m
     sys.modules["googleapiclient"] = paquete
-    print("🗄️  Almacén de la página:", ", ".join(f"{k}: {v['archivos']} archivos, {v['mb']} MB" for k, v in almacen.resumen().items()), flush=True)
+    print("🗄️  Almacén:", ", ".join(f"{k}: {v['archivos']} archivos, {v['mb']} MB" for k, v in almacen.resumen().items()), flush=True)
     return almacen
 
 
@@ -119,9 +120,9 @@ def ejecutar(nb, nombre, fijar):
 
 
 def cargar_en_la_pagina(almacen):
-    """La producción, el canon y el mapa que quedaron en DATA, a las bases de la página."""
+    """La producción, el canon y el mapa que quedaron en DATA, a las bases (del mismo almacén)."""
     t0 = time.time()
-    print(f"\n{'═' * 100}\n▶ Carga en la página\n{'═' * 100}", flush=True)
+    print(f"\n{'═' * 100}\n▶ Bases de producción, canon y mapa\n{'═' * 100}", flush=True)
     try:
         r = almacen.sincronizar(origen="GitHub Actions")
         for base, x in r.get("bases", {}).items():
@@ -132,7 +133,7 @@ def cargar_en_la_pagina(almacen):
     except BaseException as e:
         traceback.print_exc()
         estado = f"ERROR: {type(e).__name__}: {e}"
-    return {"NOTEBOOK": "-", "PASO": "Carga en la página", "ESTADO": estado, "MINUTOS": round((time.time() - t0) / 60, 1)}
+    return {"NOTEBOOK": "-", "PASO": "Bases de producción, canon y mapa", "ESTADO": estado, "MINUTOS": round((time.time() - t0) / 60, 1)}
 
 
 def main():

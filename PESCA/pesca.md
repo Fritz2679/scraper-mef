@@ -88,8 +88,8 @@ ESPECIE_CUADRO, UNIDAD, VOLUMEN, VBP`.
 
 - **Pescado** (consumo humano directo): `UNIDAD = t`, `DESTINO` vacío.
 - **Peces ornamentales:** `ESTADO = ORNAMENTAL`, `UNIDAD = miles de unidades`, `DESTINO` como en el Cuadro Nº 07
-  (mercado externo, mercado interno, stock remanente y/o mortandad). `ESPECIE` es el nombre común,
-  `ESPECIE_CORREGIDA` el nombre científico y `ESPECIE_OK` y `ESPECIE_CUADRO` dicen «Peces ornamentales».
+  (mercado externo, mercado interno, stock remanente y/o mortandad). `ESPECIE` es el nombre científico,
+  `ESPECIE_CORREGIDA` el nombre común (como en el pescado de consumo, donde es el nombre que se lee) y `ESPECIE_OK` y `ESPECIE_CUADRO` dicen «Peces ornamentales».
   Hay nombres comunes repetidos con distinto nombre científico, por eso el nombre científico distingue cada fila.
   VBP = miles de unidades × 1.0329.
 
@@ -157,9 +157,9 @@ notebook los crea solo con lo que traen los crudos, pero sin el histórico no sa
 - Una especie nueva entra sola como «Otros» (o como «Zúngaro»). Si el crudo la escribe distinto que el Cuadro Nº 07, se
   agrega a `CORRECCIONES`.
 - **En el API, automático:** el API lee las mismas carpetas de crudos y carga lo nuevo cada día a las 7:30 a. m. (y al
-  instante con «Sincronizar ahora»). Configuración en `FISCAL/api/README.md`, «Pesca desde Drive». Los notebooks
+  instante con «Sincronizar ahora»). Configuración en `PAGINA/README.md`, «Pesca desde Drive». Los notebooks
   siguen sirviendo para tener el LONG en Drive y los cuadros de Loreto.
-- **En el API** (`FISCAL/api`, sección «Actualizar base de datos»): se pueden subir directamente los Excel de las DIREPRO,
+- **En el API** (`PAGINA`, sección «Actualizar base de datos»): se pueden subir directamente los Excel de las DIREPRO,
   sin pasar por Colab, o los LONG que generan estos notebooks. La primera vez hay que subir los LONG históricos de San
   Martín y Ucayali, porque de ahí sale la clasificación de especies. El API repite la lógica de los notebooks en
-  `FISCAL/api/app/pesca.py`: si cambia un criterio (precios, especies, correcciones), hay que cambiarlo en los dos lados.
+  `PAGINA/app/pesca.py`: si cambia un criterio (precios, especies, correcciones), hay que cambiarlo en los dos lados.
