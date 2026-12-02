@@ -175,7 +175,7 @@ def test_proyectos_del_notebook(datos, tmp_path, monkeypatch):
     (bloques 4 y 5) se simula. Luego el endpoint los muestra."""
     import sys
     from pathlib import Path
-    sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "FISCAL" / "automatizacion"))
+    sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "FISCAL" / "automatizacion" / "procesamiento"))
     import proyectos_servidor as ps
     raiz = tmp_path / "Fiscal"
     ps.preparar_csv(raiz, "2026-09")
@@ -212,7 +212,7 @@ def test_procesamiento_del_notebook(datos, tmp_path, monkeypatch):
     """Fiscal_Procesamiento.ipynb completo con los CSV y el IPC.xlsx armados desde la base: sus Excel quedan en la página."""
     import sys
     from pathlib import Path
-    sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "FISCAL" / "automatizacion"))
+    sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "FISCAL" / "automatizacion" / "procesamiento"))
     import procesamiento_servidor as ps
     raiz = tmp_path / "Fiscal"
     hechas = ps.preparar(raiz)
@@ -236,7 +236,7 @@ def test_procesamiento_del_notebook(datos, tmp_path, monkeypatch):
 def test_deuda_desglosada_vuelve_al_formato_del_scraper():
     import sys
     from pathlib import Path
-    sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "FISCAL" / "automatizacion"))
+    sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "FISCAL" / "automatizacion" / "procesamiento"))
     import procesamiento_servidor as ps
     base = dict(AÑO=2026, MES="9: Setiembre", NIVEL_GOBIERNO="R: GOBIERNOS REGIONALES", DEPARTAMENTO="16: LORETO")
     gen = pd.DataFrame([dict(base, COD_GENERICA="5-21", GENERICA="5-21: PERSONAL", DESGLOSE="", DEVENGADO=10.0),

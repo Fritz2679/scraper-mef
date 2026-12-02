@@ -26,4 +26,4 @@ jobs:
       - name: Probar MEF y Neon
         env:
           DATABASE_URL: ${{ secrets.DATABASE_URL }}
-        run: python FISCAL/automatizacion/prueba_mef.py
+        run: python FISCAL/automatizacion/consulta_amigable/prueba_mef.py

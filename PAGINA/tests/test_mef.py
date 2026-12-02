@@ -76,7 +76,7 @@ def test_scraper_correccion_dirigida_fija_el_notebook():
     import re
     import sys
     from pathlib import Path
-    sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "FISCAL" / "automatizacion"))
+    sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "FISCAL" / "automatizacion" / "consulta_amigable"))
     import scraper_servidor as s
     fijar = {"NIVELES_A_CORRER": ["R"], "BLOQUES_MENSUALES": ["Generica", "Deuda"], "BLOQUES_ANUALES": [],
              "SOLO_DEPARTAMENTOS": ["22"], "DEPARTAMENTOS_NACIONAL": ["22"]}
@@ -120,7 +120,7 @@ def test_scraper_de_un_archivo_solo_corre_su_bloque():
     import sys
     from datetime import date
     from pathlib import Path
-    sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "FISCAL" / "automatizacion"))
+    sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "FISCAL" / "automatizacion" / "consulta_amigable"))
     import scraper_servidor as s
     fijar = dict(s.ARCHIVOS["dev-municipalidad"]["fijar"], DEPARTAMENTOS_NACIONAL=["16"])
     lineas = [l for c in s.celdas(fijar) for l in c.split("\n") if re.match(r"^(BLOQUES_|NIVELES_A|DEPARTAMENTOS_NAC)", l)]
@@ -133,7 +133,7 @@ def test_scraper_de_un_archivo_solo_corre_su_bloque():
 def test_barra_de_avance(cliente, github, monkeypatch):
     import sys
     from pathlib import Path
-    sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "FISCAL" / "automatizacion"))
+    sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "FISCAL" / "automatizacion" / "consulta_amigable"))
     import scraper_servidor as s
     monkeypatch.setenv("GITHUB_RUN_ID", "1")
     g = {"BLOQUES_MENSUALES": ["Funcion"], "NIVELES_A_CORRER": ["M"], "CONTROL_ANUAL": True, "BLOQUES_ANUALES": [],
@@ -240,7 +240,7 @@ def test_periodo_elegido_en_cuatro_tramos():
     """DEV Función·Municipalidad de los 25 departamentos: un periodo elegido se parte en tramos seguidos (un job cada uno)."""
     import importlib, sys
     from pathlib import Path
-    sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "FISCAL" / "automatizacion"))
+    sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "FISCAL" / "automatizacion" / "consulta_amigable"))
     partir = importlib.import_module("scraper_servidor").partir
     assert [partir("2025-01", "2025-12", 4, k) for k in range(1, 5)] == [("2025-01", "2025-03"), ("2025-04", "2025-06"), ("2025-07", "2025-09"), ("2025-10", "2025-12")]
     assert [partir("2026-01", "2026-10", 4, k) for k in range(1, 5)] == [("2026-01", "2026-03"), ("2026-04", "2026-06"), ("2026-07", "2026-08"), ("2026-09", "2026-10")]
@@ -303,7 +303,7 @@ def test_extraer_funcion_reintenta_y_anota_huecos(monkeypatch):
     no baja a municipalidad. (Se ejecuta la celda de extractores con el MEF simulado.)"""
     import importlib, json, re, sys
     from pathlib import Path
-    sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "FISCAL" / "automatizacion"))
+    sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "FISCAL" / "automatizacion" / "consulta_amigable"))
     servidor = importlib.import_module("scraper_servidor")
     assert any("SOLO_FUNCIONES = ['15']" in c for c in servidor.celdas({"SOLO_FUNCIONES": ["15"]}))
     nb = json.loads(servidor.NOTEBOOK.read_text(encoding="utf-8"))

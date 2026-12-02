@@ -131,7 +131,7 @@ el `Dockerfile` sirve en cualquier servicio que corra contenedores.
 ## Scraper del MEF en el servidor (fase 2)
 
 `.github/workflows/fiscal_scraper.yml` corre **el mismo `Fiscal_Scraper.ipynb` de Colab** sin Colab
-(`FISCAL/automatizacion/scraper_servidor.py`: lee sus celdas, reemplaza Drive por una carpeta de trabajo y fija el
+(`FISCAL/automatizacion/consulta_amigable/scraper_servidor.py`: lee sus celdas, reemplaza Drive por una carpeta de trabajo y fija el
 periodo) y carga `Scrapeo/output` en la base de datos con la misma lógica que subir el `.zip`. Si cambias el scraper
 en el notebook, el servidor usa el cambio.
 
@@ -150,7 +150,7 @@ en el notebook, el servidor usa el cambio.
   el año se baja en **dos tramos seguidos**, enero-junio y julio-último mes cerrado, cada uno en su job (GitHub da 6
   horas por job). Con un periodo elegido a mano va en un solo job: hasta unos 10 meses por corrida.
 - Los CSV de cada corrida quedan como artefacto en GitHub por 30 días (incluidos los CONTROL y LOG).
-- Requiere el secreto `DATABASE_URL` en GitHub (la misma cadena de Neon). `FISCAL/automatizacion/prueba_mef.py`
+- Requiere el secreto `DATABASE_URL` en GitHub (la misma cadena de Neon). `FISCAL/automatizacion/consulta_amigable/prueba_mef.py`
   (flujo «Fiscal · prueba de conexión al MEF») comprueba que el MEF responde desde GitHub.
 
 **El botón** no raspa en Render: le pide a GitHub que lance la corrida y muestra sus últimas corridas. Necesita un token:
@@ -447,11 +447,11 @@ En Loreto, San Martín y Ucayali, sección **V. Ejecución del presupuesto**:
   por todos los niveles juntos, por nivel y función y por municipalidad. Es el criterio del Bloque 6 de
   `Fiscal_Procesamiento.ipynb`: siempre 5 aumentos (las 5 mayores diferencias), sin ítems en 0 y sin repetir.
 - **Proyectos**: `.github/workflows/fiscal_proyectos.yml` corre `Fiscal_Proyectos.ipynb` sin Colab
-  (`FISCAL/automatizacion/proyectos_servidor.py`) al terminar cada corrida del scraper del MEF, o con el botón de la
+  (`FISCAL/automatizacion/procesamiento/proyectos_servidor.py`) al terminar cada corrida del scraper del MEF, o con el botón de la
   pestaña. Sus CSV de entrada salen de la base, y el resultado va a la base `inv-proyectos`. El Excel de su bloque 6
   («Proyectos variaciones AAAA-MM.xlsx») queda en la pestaña **Archivos** en vez de subirse a Drive.
 - **Archivos** (procesamiento): `.github/workflows/fiscal_procesamiento.yml` corre `Fiscal_Procesamiento.ipynb` completo
-  sin Colab (`FISCAL/automatizacion/procesamiento_servidor.py`) al terminar cada corrida del scraper del MEF, o con el
+  sin Colab (`FISCAL/automatizacion/procesamiento/procesamiento_servidor.py`) al terminar cada corrida del scraper del MEF, o con el
   botón «Volver a procesar». Los CSV de `Scrapeo/output` se arman desde la base (con los mismos nombres y columnas que
   deja el scraper; la deuda desglosada vuelve a `DEV Deuda`) y el `IPC.xlsx`, con el IPC cargado en la página. Sus
   Excel (`Fiscal-<Depto>_AUTO.xlsx` y «Principales variaciones AAAA-MM.xlsx») se guardan en la base y se descargan en la
@@ -495,7 +495,7 @@ Cada fila se reconoce por su etiqueta (`concepto`), porque cada región ordena y
 
 **Ruta:** `GET /v1/ejecucion/estad?departamento=&desde=&hasta=&formato=json|xlsx`. El Excel lleva todos los años hasta «hasta».
 
-**Ingresos (hojas INGRESOS G.R. y G.L.).** El scraper es `FISCAL/automatizacion/ingresos_mef.py`, de la Consulta Amigable de Ingresos, mensual. Lo corre el flujo «Fiscal · ingresos del MEF» el día 2 de cada mes, o a mano con los años. Guarda la base `ingresos`.
+**Ingresos (hojas INGRESOS G.R. y G.L.).** El scraper es `FISCAL/automatizacion/consulta_amigable/ingresos_mef.py`, de la Consulta Amigable de Ingresos, mensual. Lo corre el flujo «Fiscal · ingresos del MEF» el día 2 de cada mes, o a mano con los años. Guarda la base `ingresos`.
 
 - **Qué baja:** el recaudado por genérica, subgenérica (1-3, 1-4, 1-5), el detalle de donaciones y transferencias (otras unidades de gobierno, canon y sobrecanon, regalías, renta de aduanas, eliminación de exoneraciones, FONCOMUN, FONCOR, asignación especial), por fuente y por rubro.
 - **Claves de la consulta:** 1 nivel, 2 sector, 3 pliego (453, 459, 462), 23 tipo de gobierno local, 5 departamento, 8 fuente, 9 rubro, 17 mes y 18–22 los niveles del clasificador.

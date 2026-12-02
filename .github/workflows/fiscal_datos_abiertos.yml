@@ -1,19 +1,20 @@
-# Scraper 2.0 · la base fiscal desde el Portal de Datos Abiertos del MEF (FISCAL/automatizacion/datos_abiertos.py).
+# Scraper 2.0 · la base fiscal desde el Portal de Datos Abiertos del MEF (FISCAL/automatizacion/datos_abiertos/datos_abiertos.py).
 # Baja el «Devengado Mensual» de cada año (un ZIP de ~120 MB), arma con DuckDB las mismas tablas que llena el scraper del
 # MEF y las compara con lo que tiene la página. También arma, solo para comparar (aún no se cargan), los INGRESOS
 # («Recaudado Mensual», ~6 MB por año) y los PROYECTOS detrás de las variaciones del último mes. «cargar» guarda el gasto
 # y también los ingresos y los proyectos (las diferencias con lo que había quedan en el informe, sin frenar la carga).
-#   · cada mes, el día 4 (08:23 de Lima): el MEF publica el archivo mensual el día 2 por la tarde y el scraper del MEF
-#     (con su año anterior) termina entre el 2 y el 3
+#   · cada mes, los días 3 y 4 a las 06:40 de Lima, CON CARGA: el MEF publica el archivo mensual el día 2 por la tarde.
+#     Reemplaza en la página el año en curso y el anterior (gasto, ingresos y proyectos), incluido el último mes cerrado
+#     que el scraper del MEF raspó el día 2 (si el MEF aún no lo publicó, ese mes se queda como estaba)
 #   · a mano: Actions → «Fiscal · datos abiertos (Scraper 2.0)» → Run workflow
 # El informe sale en el resumen de la corrida; el detalle de cada diferencia y las tablas armadas, en el artefacto
-# «datos-abiertos» (14 días). Requiere el secreto DATABASE_URL (solo lectura en este modo).
+# «datos-abiertos» (14 días). Requiere el secreto DATABASE_URL.
 name: Fiscal · datos abiertos (Scraper 2.0)
-run-name: "Scraper 2.0 · ${{ inputs.anios || 'año en curso y anterior' }} · ${{ inputs.cargar && 'CARGA' || 'comparación' }}"
+run-name: "Scraper 2.0 · ${{ inputs.anios || 'año en curso y anterior' }} · ${{ (github.event_name == 'schedule' || inputs.cargar) && 'CARGA' || 'comparación' }}"
 
 on:
   schedule:
-    - cron: "23 13 4 * *"            # día 4, 13:23 UTC = 08:23 en Lima
+    - cron: "40 11 3,4 * *"          # días 3 y 4, 11:40 UTC = 06:40 en Lima
   workflow_dispatch:
     inputs:
       anios:
@@ -52,9 +53,9 @@ jobs:
         env:
           DATABASE_URL: ${{ secrets.DATABASE_URL }}
           ANIOS: ${{ inputs.anios }}
-          CARGAR: ${{ inputs.cargar && '--cargar --cargar-ingresos-proyectos' || '' }}
+          CARGAR: ${{ (github.event_name == 'schedule' || inputs.cargar) && '--cargar --cargar-ingresos-proyectos' || '' }}
           DATOS_ABIERTOS_TRABAJO: ${{ runner.temp }}/datos_abiertos
-        run: python FISCAL/automatizacion/datos_abiertos.py --anios "$ANIOS" --salida salida_datos_abiertos $CARGAR
+        run: python FISCAL/automatizacion/datos_abiertos/datos_abiertos.py --anios "$ANIOS" --salida salida_datos_abiertos $CARGAR
 
       - name: Guardar el detalle
         if: always()

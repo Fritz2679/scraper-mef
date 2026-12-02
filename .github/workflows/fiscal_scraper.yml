@@ -1,12 +1,14 @@
 # Fase 2 · scraper del MEF en el servidor: corre FISCAL/notebooks/Fiscal_Scraper.ipynb sin Colab y carga lo que baja en la base de
 # datos del API (Neon), igual que subir el .zip de Scrapeo/output en la página.
-#   · cada mes, el día 2 (06:00 hora de Lima): año en curso hasta el último mes cerrado (el MEF ajusta los meses
-#     anteriores, por eso se vuelve a bajar todo el año), en dos tramos seguidos (enero-junio y julio en adelante), cada
-#     uno en su job: con 3 consultas simultáneas el año entero no entra en las 6 horas de un job
+#   · cada mes, el día 2 (06:00 hora de Lima): SOLO el último mes cerrado, para tenerlo en la página cuanto antes. El
+#     resto (el año en curso, el anterior y los ajustes del MEF a meses pasados) lo carga «Fiscal · datos abiertos
+#     (Scraper 2.0)» desde el archivo que el MEF publica el día 2 por la tarde; ese archivo reemplaza también el mes raspado
+#   · sin periodo (a mano): año en curso hasta el último mes cerrado, en dos tramos seguidos (enero-junio y julio en
+#     adelante), cada uno en su job: con 3 consultas simultáneas el año entero no entra en las 6 horas de un job
 #   · a mano: Actions → «Fiscal · scraper del MEF» → Run workflow (eliges el periodo) o el botón «Actualizar desde el MEF»
 # Requiere el secreto DATABASE_URL. Los CSV quedan como artefacto de la corrida (30 días).
 name: Fiscal · scraper del MEF
-run-name: "Scraper del MEF · ${{ inputs.desde || 'año en curso' }}${{ inputs.hasta && format(' a {0}', inputs.hasta) || '' }}${{ inputs.superficial && ' · solo función y genérica' || '' }}${{ (inputs.niveles || inputs.bloques || inputs.regiones) && format(' · corrección {0} {1} {2}', inputs.niveles, inputs.bloques, inputs.regiones) || '' }}${{ inputs.prueba && ' · PRUEBA' || '' }}"
+run-name: "Scraper del MEF · ${{ github.event_name == 'schedule' && 'último mes cerrado' || inputs.desde || 'año en curso' }}${{ inputs.hasta && format(' a {0}', inputs.hasta) || '' }}${{ inputs.superficial && ' · solo función y genérica' || '' }}${{ (inputs.niveles || inputs.bloques || inputs.regiones) && format(' · corrección {0} {1} {2}', inputs.niveles, inputs.bloques, inputs.regiones) || '' }}${{ inputs.prueba && ' · PRUEBA' || '' }}"
 
 on:
   schedule:
@@ -87,13 +89,18 @@ jobs:
           REGIONES: ${{ inputs.regiones }}
           FISCAL_WORKERS: ${{ inputs.consultas || '3' }}
           TRAMO: ${{ matrix.tramo }}
+          EVENTO: ${{ github.event_name }}
           FISCAL_TRABAJO: ${{ runner.temp }}/fiscal
           PYTHONUNBUFFERED: "1"            # el avance se ve en vivo en los registros (sin esto sale todo al final)
         run: |
+          if [ "$EVENTO" = "schedule" ]; then
+            # corrida mensual: solo el último mes cerrado (en enero, diciembre del año pasado)
+            DESDE=$(date -u -d "$(date -u +%Y-%m-01) -1 month" +%Y-%m); HASTA=$DESDE
+          fi
           if [ "$SUPERFICIAL" = "true" ] && [ "$PRUEBA" != "true" ]; then
             # años anteriores: el periodo elegido, partido en 3 jobs seguidos
             [ -z "$DESDE" ] || [ -z "$HASTA" ] && { echo "::error::Con «superficial» hay que poner desde y hasta"; exit 1; }
-            python FISCAL/automatizacion/scraper_servidor.py --superficial --desde "$DESDE" --hasta "$HASTA" --partes 3 --tramo "$TRAMO"
+            python FISCAL/automatizacion/consulta_amigable/scraper_servidor.py --superficial --desde "$DESDE" --hasta "$HASTA" --partes 3 --tramo "$TRAMO"
             exit $?
           fi
           [ "$TRAMO" = "3" ] && { echo "El tramo 3 es solo para corridas «superficial»."; exit 0; }
@@ -110,7 +117,7 @@ jobs:
           [ -n "$NIVELES" ] && args+=(--niveles "$NIVELES")
           [ -n "$BLOQUES" ] && args+=(--bloques "$BLOQUES")
           [ -n "$REGIONES" ] && args+=(--regiones "$REGIONES")
-          python FISCAL/automatizacion/scraper_servidor.py "${args[@]}"
+          python FISCAL/automatizacion/consulta_amigable/scraper_servidor.py "${args[@]}"
 
       - name: Guardar los CSV como artefacto
         if: always()

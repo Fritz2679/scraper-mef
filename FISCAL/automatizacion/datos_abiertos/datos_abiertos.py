@@ -1,9 +1,9 @@
 """Scraper 2.0: la base fiscal desde el Portal de Datos Abiertos del MEF, sin consultar la Consulta Amigable.
 
-    python FISCAL/automatizacion/datos_abiertos.py                     # compara el año en curso y el anterior con la página
-    python FISCAL/automatizacion/datos_abiertos.py --anios 2026        # solo ese año
-    python FISCAL/automatizacion/datos_abiertos.py --csv archivo.csv --anios 2026   # un CSV ya descargado (pruebas)
-    python FISCAL/automatizacion/datos_abiertos.py --cargar            # además guarda en la base (aún NO se usa)
+    python FISCAL/automatizacion/datos_abiertos/datos_abiertos.py                     # compara el año en curso y el anterior con la página
+    python FISCAL/automatizacion/datos_abiertos/datos_abiertos.py --anios 2026        # solo ese año
+    python FISCAL/automatizacion/datos_abiertos/datos_abiertos.py --csv archivo.csv --anios 2026   # un CSV ya descargado (pruebas)
+    python FISCAL/automatizacion/datos_abiertos/datos_abiertos.py --cargar --cargar-ingresos-proyectos   # y guarda en la base
 
 Fuente: conjunto «Presupuesto y Ejecución de Gasto – Devengado Mensual» (datosabiertos.mef.gob.pe), que el MEF describe
 como proveniente de la Consulta Amigable. Un archivo por año (ZIP de ~120 MB, CSV de ~2.7 GB): el del año en curso y el
@@ -36,9 +36,10 @@ from pathlib import Path
 import pandas as pd
 
 AQUI = Path(__file__).resolve().parent
-PAGINA = AQUI.parent.parent / "PAGINA"
-if str(PAGINA) not in sys.path:
-    sys.path.insert(0, str(PAGINA))
+PAGINA = AQUI.parents[2] / "PAGINA"
+for _ruta in (PAGINA, AQUI.parent / "procesamiento"):          # app de la página y proyectos_servidor
+    if str(_ruta) not in sys.path:
+        sys.path.insert(0, str(_ruta))
 from app.catalogo import BASES, DEPARTAMENTOS, INTERNAS, NIVEL_MEF, NIVEL_PIM  # noqa: E402
 
 DETALLE = "https://datosabiertos.mef.gob.pe/Rest/PortalWebDatasetDetalle/v1.0/getDatasetDetalle"
@@ -237,7 +238,7 @@ def tablas(ag, anio, meses):
 
 
 # ── ingresos (hojas INGRESOS G.R. y G.L. del ESTAD) ──────────────────────────
-# Como FISCAL/automatizacion/ingresos_mef.py: el gobierno regional es su pliego (sector 99) y los gobiernos locales, las
+# Como FISCAL/automatizacion/consulta_amigable/ingresos_mef.py: el gobierno regional es su pliego (sector 99) y los gobiernos locales, las
 # municipalidades (sin mancomunidades) cuya ejecutora está en el departamento. Del clasificador se abren las mismas ramas.
 PLIEGO_GR = {"16": "453", "22": "459", "25": "462"}
 DEPTO_INGRESOS = {"16": "16: LORETO", "22": "22: SAN MARTIN", "25": "25: UCAYALI"}

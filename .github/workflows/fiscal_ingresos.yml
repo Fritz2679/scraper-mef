@@ -43,7 +43,7 @@ jobs:
             Y=$(TZ=America/Lima date +%Y); M=$(TZ=America/Lima date +%-m)
             if [ "$M" = "1" ]; then ANIOS="$((Y-1))-$Y"; else ANIOS="$Y"; fi
           fi
-          python FISCAL/automatizacion/ingresos_mef.py --anios "$ANIOS" --salida "$RUNNER_TEMP/ingresos" --cargar
+          python FISCAL/automatizacion/consulta_amigable/ingresos_mef.py --anios "$ANIOS" --salida "$RUNNER_TEMP/ingresos" --cargar
       - name: Guardar el CSV
         if: always()
         uses: actions/upload-artifact@v4

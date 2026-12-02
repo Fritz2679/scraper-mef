@@ -1,12 +1,12 @@
 """Fase 2: corre Fiscal_Scraper.ipynb sin Colab (GitHub Actions) y carga lo que baja en la base de datos del API (Neon).
 
-    python FISCAL/automatizacion/scraper_servidor.py                       # año en curso hasta el último mes cerrado
-    python FISCAL/automatizacion/scraper_servidor.py --desde 2025-01 --hasta 2026-09
-    python FISCAL/automatizacion/scraper_servidor.py --prueba              # PRUEBA_RAPIDA del notebook: un mes, Loreto
-    python FISCAL/automatizacion/scraper_servidor.py --superficial --desde 2022-10 --hasta 2024-12 --partes 3 --tramo 1
+    python FISCAL/automatizacion/consulta_amigable/scraper_servidor.py                       # año en curso hasta el último mes cerrado
+    python FISCAL/automatizacion/consulta_amigable/scraper_servidor.py --desde 2025-01 --hasta 2026-09
+    python FISCAL/automatizacion/consulta_amigable/scraper_servidor.py --prueba              # PRUEBA_RAPIDA del notebook: un mes, Loreto
+    python FISCAL/automatizacion/consulta_amigable/scraper_servidor.py --superficial --desde 2022-10 --hasta 2024-12 --partes 3 --tramo 1
         # años anteriores para los gráficos: solo función y genérica de las tres regiones (sin PIM ni detalle municipal)
-    python FISCAL/automatizacion/scraper_servidor.py --archivo pim-funcion --desde 2026-01   # solo un archivo (ver ARCHIVOS)
-    python FISCAL/automatizacion/scraper_servidor.py --archivo dev-municipalidad --desde 2025-01 --hasta 2025-12 \
+    python FISCAL/automatizacion/consulta_amigable/scraper_servidor.py --archivo pim-funcion --desde 2026-01   # solo un archivo (ver ARCHIVOS)
+    python FISCAL/automatizacion/consulta_amigable/scraper_servidor.py --archivo dev-municipalidad --desde 2025-01 --hasta 2025-12 \
         --departamentos 02 --funciones 15      # remiendo: solo esas funciones (la página deja las demás como estaban)
 
 Cómo lo hace: lee las celdas de código del notebook (el mismo que se usa en Colab: si cambia allá, cambia aquí), quita
@@ -25,7 +25,7 @@ from datetime import date, datetime
 from pathlib import Path
 
 AQUI = Path(__file__).resolve().parent
-FISCAL = AQUI.parent
+FISCAL = AQUI.parents[1]
 NOTEBOOK = FISCAL / "notebooks" / "Fiscal_Scraper.ipynb"
 TRABAJO = Path(os.environ.get("FISCAL_TRABAJO", Path.home() / "fiscal_trabajo"))
 RUTA_COLAB = "/content/drive/MyDrive/Fiscal"

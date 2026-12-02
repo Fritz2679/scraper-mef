@@ -137,7 +137,7 @@ jobs:
           [ -n "$DESDE" ] && args+=(--desde "$DESDE")
           [ -n "$HASTA" ] && args+=(--hasta "$HASTA")
           [ "$PRUEBA" = "true" ] && args+=(--prueba)
-          python FISCAL/automatizacion/scraper_servidor.py "${args[@]}"
+          python FISCAL/automatizacion/consulta_amigable/scraper_servidor.py "${args[@]}"
 
       - name: Guardar los CSV como artefacto
         if: always() && steps.tramo.outputs.correr == 'si'

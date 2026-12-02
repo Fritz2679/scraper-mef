@@ -1,5 +1,5 @@
-# Año anterior del devengado (Loreto, San Martín y Ucayali): al terminar con éxito la corrida mensual PROGRAMADA del
-# scraper del MEF (día 2), vuelve a bajar todo el AÑO ANTERIOR del devengado por función y por genérica de los tres niveles
+# Año anterior del devengado (Loreto, San Martín y Ucayali), SOLO A MANO (respaldo): desde diciembre de 2026 el año
+# anterior lo actualiza cada mes «Fiscal · datos abiertos (Scraper 2.0)». Vuelve a bajar de la Consulta Amigable todo el AÑO ANTERIOR del devengado por función y por genérica de los tres niveles
 # de gobierno (modo «superficial»: sin PIM, fuentes ni detalle municipal guardado), en tres tramos. Así el año de
 # comparación de los cuadros recoge los ajustes que el MEF sigue haciendo. Al terminar, «Fiscal · archivo del MEF»
 # actualiza el detalle por municipalidad de ese mismo año.
@@ -9,9 +9,6 @@ name: Fiscal · año anterior
 run-name: "Año anterior del devengado (función y genérica, tres niveles)"
 
 on:
-  workflow_run:
-    workflows: ["Fiscal · scraper del MEF"]
-    types: [completed]
   workflow_dispatch:
 
 concurrency:
@@ -55,7 +52,7 @@ jobs:
           # año anterior al del último mes cerrado (en enero, el último mes cerrado es diciembre del año pasado)
           y=$(date -u -d "$(date -u +%Y-%m-01) -1 month" +%Y); y=$((y - 1))
           echo "Año anterior: $y (tramo $TRAMO de 3)"
-          python FISCAL/automatizacion/scraper_servidor.py --superficial --desde "$y-01" --hasta "$y-12" --partes 3 --tramo "$TRAMO"
+          python FISCAL/automatizacion/consulta_amigable/scraper_servidor.py --superficial --desde "$y-01" --hasta "$y-12" --partes 3 --tramo "$TRAMO"
 
       - name: Guardar los CSV como artefacto
         if: always()

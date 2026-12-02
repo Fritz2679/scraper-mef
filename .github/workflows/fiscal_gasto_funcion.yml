@@ -40,7 +40,7 @@ jobs:
         env:
           FISCAL_TRABAJO: ${{ runner.temp }}/fiscal
           PYTHONUNBUFFERED: "1"
-        run: python FISCAL/automatizacion/gasto_funcion.py --departamento "${{ inputs.departamento }}" --desde "${{ inputs.desde }}" --hasta "${{ inputs.hasta }}" --genericas "${{ inputs.genericas }}"
+        run: python FISCAL/automatizacion/consulta_amigable/gasto_funcion.py --departamento "${{ inputs.departamento }}" --desde "${{ inputs.desde }}" --hasta "${{ inputs.hasta }}" --genericas "${{ inputs.genericas }}"
       - name: Guardar el CSV en la rama estudios-datos
         env:
           TRABAJO: ${{ runner.temp }}/fiscal

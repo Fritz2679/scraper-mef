@@ -1,5 +1,5 @@
 # Procesamiento fiscal: corre FISCAL/notebooks/Fiscal_Procesamiento.ipynb sin Colab con los datos de la base del API y guarda sus
-# Excel en la página (FISCAL/automatizacion/procesamiento_servidor.py): Fiscal-<Depto>_AUTO.xlsx de Loreto, San Martín y
+# Excel en la página (FISCAL/automatizacion/procesamiento/procesamiento_servidor.py): Fiscal-<Depto>_AUTO.xlsx de Loreto, San Martín y
 # Ucayali y «Principales variaciones AAAA-MM.xlsx». Se descargan en Ejecución del presupuesto → Archivos.
 #   · solo, al terminar el scraper del MEF (con éxito)
 #   · a mano: Actions → «Fiscal · procesamiento» → Run workflow, o el botón de la pestaña «Archivos»
@@ -40,4 +40,4 @@ jobs:
         env:
           DATABASE_URL: ${{ secrets.DATABASE_URL }}
           PYTHONUNBUFFERED: "1"
-        run: python FISCAL/automatizacion/procesamiento_servidor.py
+        run: python FISCAL/automatizacion/procesamiento/procesamiento_servidor.py
