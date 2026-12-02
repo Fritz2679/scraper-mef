@@ -1,7 +1,7 @@
 """Prueba de conexión para la fase 2: ¿responde Consulta Amigable del MEF desde GitHub Actions? ¿se puede escribir en Neon?
 
 Hace pocas consultas (las mismas de Fiscal_Scraper: encabezados, formatos de URL y claves) y no guarda nada.
-Corre en .github/workflows/fiscal_prueba_mef.yml; en local: python FISCAL/automatizacion/prueba_mef.py
+Corre en .github/workflows/fiscal_prueba_mef.yml; en local: python FISCAL/automatizacion/consulta_amigable/prueba_mef.py
 """
 import os
 import random

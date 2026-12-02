@@ -1,4 +1,4 @@
-"""Scraper 2.0 (FISCAL/automatizacion/datos_abiertos.py): del CSV de datos abiertos del MEF a las tablas de la página, y
+"""Scraper 2.0 (FISCAL/automatizacion/datos_abiertos/datos_abiertos.py): del CSV de datos abiertos del MEF a las tablas de la página, y
 la comparación con lo que ya tiene guardado."""
 import importlib
 import sys
@@ -8,7 +8,7 @@ import pandas as pd
 import pytest
 
 pytest.importorskip("duckdb")
-sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "FISCAL" / "automatizacion"))
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "FISCAL" / "automatizacion" / "datos_abiertos"))
 da = importlib.import_module("datos_abiertos")
 
 COLUMNAS = ["ANO_EJE", "NIVEL_GOBIERNO", "SEC_EJEC", "EJECUTORA", "EJECUTORA_NOMBRE", "FUNCION", "FUNCION_NOMBRE",

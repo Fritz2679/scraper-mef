@@ -1,6 +1,6 @@
 """Corre FISCAL/notebooks/Fiscal_Procesamiento.ipynb sin Colab (GitHub Actions) y guarda sus Excel en la base del API.
 
-    python FISCAL/automatizacion/procesamiento_servidor.py
+    python FISCAL/automatizacion/procesamiento/procesamiento_servidor.py
 
 El notebook lee los CSV de Scrapeo/output y el IPC.xlsx de Procesamiento/input y genera Fiscal-<Depto>_AUTO.xlsx (los
 cuadros de gasto, inversión y PIM de cada región) y «Principales variaciones AAAA-MM.xlsx». Aquí:
@@ -23,10 +23,10 @@ from pathlib import Path
 from openpyxl import Workbook
 
 AQUI = Path(__file__).resolve().parent
-RAIZ = AQUI.parent.parent
+RAIZ = AQUI.parents[2]
 RUTA_COLAB = "/content/drive/MyDrive/Fiscal"
 CARPETA_ARCHIVOS = "fiscal"           # carpeta de los archivos en la base (db.archivos)
-sys.path.insert(0, str(AQUI))
+sys.path.insert(0, str(AQUI.parent / "consulta_amigable"))       # scraper_servidor
 sys.path.insert(0, str(RAIZ / "PAGINA"))
 from scraper_servidor import sustituir_colab  # noqa: E402
 
@@ -185,7 +185,7 @@ def main():
             hechas = preparar(raiz)
             print("Inputs desde la base:", ", ".join(f"{k}: {v}" for k, v in hechas.items()), flush=True)
             os.chdir(tmp)
-            correr(AQUI.parent / "notebooks" / "Fiscal_Procesamiento.ipynb", raiz)
+            correr(AQUI.parents[1] / "notebooks" / "Fiscal_Procesamiento.ipynb", raiz)
             nombres = guardar(raiz / "Procesamiento" / "output")
         if not nombres:
             raise RuntimeError("el notebook no generó ningún Excel")

@@ -1,7 +1,7 @@
 """Corre FISCAL/notebooks/Fiscal_Proyectos.ipynb sin Colab (GitHub Actions) y guarda los proyectos en la base del API.
 
-    python FISCAL/automatizacion/proyectos_servidor.py                 # último mes con inversión en la base
-    python FISCAL/automatizacion/proyectos_servidor.py --mes 2026-09
+    python FISCAL/automatizacion/procesamiento/proyectos_servidor.py                 # último mes con inversión en la base
+    python FISCAL/automatizacion/procesamiento/proyectos_servidor.py --mes 2026-09
 
 El notebook elige, por departamento y nivel, las 5 funciones que más explican la variación de la inversión del mes
 contra el mismo mes del año anterior y consulta al MEF sus 5 proyectos con mayor devengado (unas 45 consultas). Aquí:
@@ -24,8 +24,8 @@ from pathlib import Path
 import pandas as pd
 
 AQUI = Path(__file__).resolve().parent
-RAIZ = AQUI.parent.parent
-NOTEBOOK = AQUI.parent / "notebooks" / "Fiscal_Proyectos.ipynb"
+RAIZ = AQUI.parents[2]
+NOTEBOOK = AQUI.parents[1] / "notebooks" / "Fiscal_Proyectos.ipynb"
 RUTA_COLAB = "/content/drive/MyDrive/Fiscal"
 sys.path.insert(0, str(AQUI))
 sys.path.insert(0, str(RAIZ / "PAGINA"))

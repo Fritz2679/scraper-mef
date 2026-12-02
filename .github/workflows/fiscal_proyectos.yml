@@ -1,5 +1,5 @@
 # Proyectos detrás de las variaciones de la inversión: corre FISCAL/notebooks/Fiscal_Proyectos.ipynb sin Colab y guarda los
-# proyectos en la base del API (FISCAL/automatizacion/proyectos_servidor.py).
+# proyectos en la base del API (FISCAL/automatizacion/procesamiento/proyectos_servidor.py).
 #   · solo, al terminar el scraper del MEF (con éxito): último mes con inversión en la base
 #   · a mano: Actions → «Fiscal · proyectos de las variaciones» → Run workflow, o el botón de la pestaña «Proyectos»
 # Requiere el secreto DATABASE_URL. Hace unas 45 consultas al MEF, sin apuro (Incapsula).
@@ -49,4 +49,4 @@ jobs:
         run: |
           args=()
           [ -n "$MES" ] && args+=(--mes "$MES")
-          python FISCAL/automatizacion/proyectos_servidor.py "${args[@]}"
+          python FISCAL/automatizacion/procesamiento/proyectos_servidor.py "${args[@]}"

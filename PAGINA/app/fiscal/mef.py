@@ -1,7 +1,7 @@
 """Scrapers lanzados desde la página: «Actualizar desde el MEF» (.github/workflows/fiscal_scraper.yml) y «Actualizar
 empleo» (empleo_scraper.yml) piden una corrida a GitHub Actions y muestran sus últimas corridas. Los scrapers no corren
 en Render: duran varios minutos y GitHub lo hace gratis; al terminar cargan los datos en la misma base de datos
-(FISCAL/automatizacion/scraper_servidor.py y EMPLEO/automatizacion/empleo_servidor.py).
+(FISCAL/automatizacion/consulta_amigable/scraper_servidor.py y EMPLEO/automatizacion/empleo_servidor.py).
 
 Necesita GITHUB_ACCIONES_TOKEN: un token de GitHub (fine-grained) con acceso solo a este repositorio y permiso
 Actions: lectura y escritura. Pasos en PAGINA/README.md.
