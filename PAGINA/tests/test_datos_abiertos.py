@@ -136,3 +136,54 @@ def test_cargar_guarda_solo_los_departamentos_de_cada_tabla(armadas, tmp_path, m
         assert r["difieren"] == 0
     finally:
         db.reiniciar_motor()
+
+
+ING = ["ANO_DOC", "NIVEL_GOBIERNO", "PLIEGO", "EJECUTORA_NOMBRE", "DEPARTAMENTO_EJECUTORA"] + \
+      [c + s for c in ["TIPO_TRANSACCION", "GENERICA", "SUBGENERICA", "SUBGENERICA_DET", "ESPECIFICA", "ESPECIFICA_DET",
+                       "FUENTE_FINANCIAMIENTO", "RUBRO"] for s in ("", "_NOMBRE")] + [f"MONTO_RECAUDADO_{m}" for m in da.MESES]
+
+
+def test_ingresos_como_ingresos_mef(tmp_path):
+    def f(nivel, pliego, depto, gen, sub, det, esp, espd, oct_, nombre="MUNICIPALIDAD PROVINCIAL DE MAYNAS"):
+        d = dict.fromkeys(ING, "0")
+        d.update(ANO_DOC="2026", NIVEL_GOBIERNO=nivel, PLIEGO=pliego, EJECUTORA_NOMBRE=nombre, DEPARTAMENTO_EJECUTORA=depto,
+                 TIPO_TRANSACCION="1", GENERICA=gen, SUBGENERICA=sub, SUBGENERICA_DET=det, ESPECIFICA=esp, ESPECIFICA_DET=espd,
+                 GENERICA_NOMBRE=f"GEN {gen}", SUBGENERICA_NOMBRE="SUB", SUBGENERICA_DET_NOMBRE="DET", ESPECIFICA_NOMBRE="ESP",
+                 ESPECIFICA_DET_NOMBRE="CANON PETROLERO", FUENTE_FINANCIAMIENTO="5", FUENTE_FINANCIAMIENTO_NOMBRE="RECURSOS DETERMINADOS",
+                 RUBRO="18", RUBRO_NOMBRE="CANON", MONTO_RECAUDADO_OCTUBRE=str(oct_))
+        return d
+    filas = [f("R", "453", "15", "4", "1", "4", "1", "1", 100.25),     # GR de Loreto (su pliego), aunque la ejecutora esté en Lima
+             f("R", "999", "16", "4", "1", "4", "1", "1", 5000),       # otro pliego: no
+             f("M", "", "16", "4", "1", "4", "1", "1", 30),
+             f("M", "", "16", "1", "1", "1", "1", "1", 7),             # 1-1: no se abre más allá de la genérica
+             f("M", "", "16", "4", "1", "4", "1", "1", 999, nombre="MANCOMUNIDAD MUNICIPAL X")]
+    csv = tmp_path / "ing.csv"
+    pd.DataFrame(filas, columns=ING).to_csv(csv, index=False)
+    t = da.tabla_ingresos(da.agregar_ingresos(csv), 2026, [10])
+    from app.catalogo import BASES
+    assert list(t.columns[:8]) == BASES["ingresos"].columnas
+    m = t[t["_nivel"] == "M"].set_index(["CLASIFICADOR", "CODIGO"])["RECAUDADO"].to_dict()
+    assert m == {("GENERICA", "1-1"): 7.0, ("GENERICA", "1-4"): 30.0, ("SUBGENERICA", "1-4-1"): 30.0,
+                 ("DETALLE_SUBGENERICA", "1-4-1-4"): 30.0, ("ESPECIFICA", "1-4-1-4-1"): 30.0,
+                 ("ESPECIFICA_DETALLE", "1-4-1-4-1-1"): 30.0, ("FUENTE", "5"): 37.0, ("RUBRO", "18"): 37.0}
+    r = t[t["_nivel"] == "R"]
+    assert set(r["DEPARTAMENTO"]) == {"16: LORETO"} and r[r["CLASIFICADOR"] == "GENERICA"]["RECAUDADO"].tolist() == [100.25]
+    assert set(t["MES"]) == {"10: Octubre"} and set(t["NIVEL_GOBIERNO"]) == {"R: GOBIERNOS REGIONALES", "M: GOBIERNOS LOCALES"}
+
+
+def test_proyectos_como_el_notebook():
+    def fun(anio, nivel, cod, dev):
+        return {"AÑO": anio, "MES": "10: Octubre", "NIVEL_GOBIERNO": "", "DEPARTAMENTO": "16: LORETO", "ENTIDAD": "",
+                "FUNCION": f"{cod}: X", "DEVENGADO": dev, "_anio": anio, "_mes": 10, "_depto": "16", "_nivel": nivel}
+    funcion = pd.DataFrame([fun(2025, "E", "15", 100), fun(2026, "E", "15", 300), fun(2025, "E", "16", 0), fun(2026, "E", "16", 50),
+                            fun(2025, "E", "22", 80), fun(2026, "E", "22", 10)])
+    m = {f"m{i}": 0.0 for i in range(1, 13)}
+    proy = pd.DataFrame([{"anio": 2026, "depto": "16", "nivel": "E", "fun": "15", "codigo": "2001", "proyecto": "CARRETERA", **m, "m10": 250},
+                         {"anio": 2026, "depto": "16", "nivel": "E", "fun": "16", "codigo": "2002", "proyecto": "ANTENA", **m, "m10": 50},
+                         {"anio": 2026, "depto": "16", "nivel": "E", "fun": "15", "codigo": "2003", "proyecto": "PUENTE", **m, "m10": 50},
+                         {"anio": 2026, "depto": "16", "nivel": "E", "fun": "15", "codigo": "2004", "proyecto": "SIN GASTO", **m}])
+    t = da.tabla_proyectos(funcion, proy, 2026, 10)
+    assert set(t["NIVEL_GOBIERNO"]) == {"GOBIERNO NACIONAL"} and set(t["MES_CONSULTADO"]) == {"Oct-26"}   # subió: año del informe
+    tr = t[t["N_FUNCION"] == 1]
+    assert tr["FUNCION"].iloc[0] == "15: TRANSPORTE (incl. 16: Comunicaciones)" and tr["CODIGO"].tolist() == ["2001", "2002", "2003"]
+    assert tr["PCT_FUNCION"].tolist() == [71.4, 14.3, 14.3] and tr["DIFERENCIA_FUNCION"].iloc[0] == 250

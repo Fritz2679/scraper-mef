@@ -15,8 +15,12 @@ Con DuckDB se lee el CSV sin cargarlo entero en memoria y se arman las mismas ta
 (Fiscal_Scraper.ipynb + app.carga), con las mismas columnas y etiquetas:
   inv-dev-funcion, inv-dev-municipalidad, inv-dev-fuente, inv-pim-funcion, inv-pim-municipalidad,
   gasto-dev-generica, gasto-dev-fuente.
-Mientras corre en paralelo con el scraper actual, solo COMPARA con lo que tiene la página (informe en el resumen de la
-corrida de GitHub y un CSV con cada diferencia); con --cargar guardaría como una carga normal.
+Compara con lo que tiene la página (informe en el resumen de la corrida de GitHub y un CSV con cada diferencia); con
+--cargar guarda el gasto como una carga normal. En paralelo, solo para comparar, arma también:
+  · ingresos: «Presupuesto y Ejecución de Ingreso – Recaudado Mensual», como ingresos_mef.py (pliego del gobierno
+    regional, municipalidades por departamento y las ramas del clasificador que pide el ESTAD);
+  · inv-proyectos: los proyectos detrás de las variaciones del último mes, como Fiscal_Proyectos.ipynb (con el
+    PRODUCTO_PROYECTO del mismo archivo de gasto).
 """
 import argparse
 import json
@@ -39,6 +43,7 @@ from app.catalogo import BASES, DEPARTAMENTOS, INTERNAS, NIVEL_MEF, NIVEL_PIM  #
 
 DETALLE = "https://datosabiertos.mef.gob.pe/Rest/PortalWebDatasetDetalle/v1.0/getDatasetDetalle"
 CONJUNTO = "presupuesto-y-ejecucion-de-gasto-devengado-mensual"
+CONJUNTO_INGRESOS = "presupuesto-y-ejecucion-de-ingreso-recaudado-mensual"
 REGIONES = ["16", "22", "25"]                                   # Loreto, San Martín y Ucayali
 NACIONAL = [f"{i:02d}" for i in range(1, 26)]                  # el detalle municipal y el PIM: los 25 departamentos
 MESES = ["ENERO", "FEBRERO", "MARZO", "ABRIL", "MAYO", "JUNIO", "JULIO", "AGOSTO", "SEPTIEMBRE", "OCTUBRE",
@@ -61,19 +66,19 @@ def mes(m):
 
 
 # ── descarga ─────────────────────────────────────────────────────────────────
-def recursos():
-    """{título del recurso: URL del ZIP} del conjunto «Devengado Mensual» (servicio interno del portal)."""
-    pedido = urllib.request.Request(DETALLE, data=json.dumps({"dataset": CONJUNTO}).encode(),
+def recursos(conjunto=None):
+    """{título del recurso: URL del ZIP} de un conjunto del portal (por defecto, el «Devengado Mensual»)."""
+    pedido = urllib.request.Request(DETALLE, data=json.dumps({"dataset": conjunto or CONJUNTO}).encode(),
                                     headers={"Content-Type": "application/json"})
     with urllib.request.urlopen(pedido, timeout=60) as r:
         d = json.load(r)
     return {x["resource_title"]: x.get("resource_download_url_zip") or x["resource_url"] for x in d.get("resources", [])}
 
 
-def url_del_anio(anio, lista=None):
+def url_del_anio(anio, lista=None, prefijo="Gasto-Devengado"):
     """La versión mensual del año (en curso y anterior) o la del año cerrado; nunca la diaria."""
     lista = lista if lista is not None else recursos()
-    for titulo in (f"{anio}-Gasto-Devengado-Mensual.csv", f"{anio}-Gasto-Devengado.csv"):
+    for titulo in (f"{anio}-{prefijo}-Mensual.csv", f"{anio}-{prefijo}.csv"):
         if titulo in lista:
             return lista[titulo]
     raise SystemExit(f"El portal no tiene el devengado mensual de {anio} (recursos: {', '.join(sorted(lista))[:300]})")
@@ -231,6 +236,163 @@ def tablas(ag, anio, meses):
     return out
 
 
+# ── ingresos (hojas INGRESOS G.R. y G.L. del ESTAD) ──────────────────────────
+# Como FISCAL/automatizacion/ingresos_mef.py: el gobierno regional es su pliego (sector 99) y los gobiernos locales, las
+# municipalidades (sin mancomunidades) cuya ejecutora está en el departamento. Del clasificador se abren las mismas ramas.
+PLIEGO_GR = {"16": "453", "22": "459", "25": "462"}
+DEPTO_INGRESOS = {"16": "16: LORETO", "22": "22: SAN MARTIN", "25": "25: UCAYALI"}
+NIVEL_INGRESOS = {"R": "R: GOBIERNOS REGIONALES", "M": "M: GOBIERNOS LOCALES"}
+ABRIR_INGRESOS = {"1-3", "1-4", "1-5", "1-4-1", "1-4-2", "1-4-1-3", "1-4-1-4", "1-4-2-3", "1-4-1-3-1", "1-4-2-3-1", "1-4-1-4-1",
+                  "1-4-1-4-6"}
+NIVELES_CLASIF = [("GENERICA", "GENERICA"), ("SUBGENERICA", "SUBGENERICA"), ("DETALLE_SUBGENERICA", "SUBGENERICA_DET"),
+                  ("ESPECIFICA", "ESPECIFICA"), ("ESPECIFICA_DETALLE", "ESPECIFICA_DET")]
+
+
+def agregar_ingresos(csv):
+    """Recaudado mensual de los gobiernos regionales y locales de las tres regiones, al detalle del clasificador."""
+    import duckdb
+    ruta = str(csv).replace("'", "''")
+    meses = ", ".join(f'SUM(TRY_CAST("MONTO_RECAUDADO_{m}" AS DOUBLE)) AS m{i}' for i, m in enumerate(MESES, 1))
+    pliegos = ", ".join(f"'{p}'" for p in PLIEGO_GR.values())
+    deptos = ", ".join(f"'{d}'" for d in REGIONES)
+    cols = ", ".join(f"TRIM({c}) AS {c}, ANY_VALUE(TRIM({c}_NOMBRE)) AS {c}_NOMBRE"
+                     for c in ["TIPO_TRANSACCION", "GENERICA", "SUBGENERICA", "SUBGENERICA_DET", "ESPECIFICA", "ESPECIFICA_DET",
+                               "FUENTE_FINANCIAMIENTO", "RUBRO"])
+    sql = f"""
+        SELECT TRIM(ANO_DOC) AS anio, TRIM(NIVEL_GOBIERNO) AS nivel,
+               CASE WHEN TRIM(NIVEL_GOBIERNO) = 'R' THEN TRIM(PLIEGO) ELSE LPAD(TRIM(DEPARTAMENTO_EJECUTORA), 2, '0') END AS clave,
+               {cols}, {meses}
+        FROM read_csv('{ruta}', all_varchar = true, header = true)
+        WHERE (TRIM(NIVEL_GOBIERNO) = 'R' AND TRIM(PLIEGO) IN ({pliegos}))
+           OR (TRIM(NIVEL_GOBIERNO) = 'M' AND LPAD(TRIM(DEPARTAMENTO_EJECUTORA), 2, '0') IN ({deptos})
+               AND EJECUTORA_NOMBRE NOT ILIKE '%mancomunidad%')
+        GROUP BY anio, nivel, clave, TIPO_TRANSACCION, GENERICA, SUBGENERICA, SUBGENERICA_DET, ESPECIFICA, ESPECIFICA_DET,
+                 FUENTE_FINANCIAMIENTO, RUBRO"""
+    with duckdb.connect() as con:
+        df = con.execute(sql).df()
+    df["anio"] = df["anio"].astype(int)
+    df["depto"] = [({v: k for k, v in PLIEGO_GR.items()}[c] if n == "R" else c) for n, c in zip(df["nivel"], df["clave"])]
+    df[[f"m{i}" for i in range(1, 13)]] = df[[f"m{i}" for i in range(1, 13)]].fillna(0.0)
+    return df
+
+
+def tabla_ingresos(ag, anio, meses):
+    """La base «ingresos» de la página (CLASIFICADOR, CODIGO, CONCEPTO y RECAUDADO por mes), como ingresos_mef.py."""
+    ag = ag[ag["anio"] == anio].fillna("")
+    mm = [f"m{i}" for i in range(1, 13)]
+    partes = []
+    codigo = ag["TIPO_TRANSACCION"]
+    for i, (clasif, col) in enumerate(NIVELES_CLASIF):
+        padre = codigo
+        codigo = codigo + "-" + ag[col]
+        abre = pd.Series(True, index=ag.index) if i == 0 else padre.isin(ABRIR_INGRESOS)
+        x = ag[abre].assign(CLASIFICADOR=clasif, CODIGO=codigo[abre], CONCEPTO=ag.loc[abre, f"{col}_NOMBRE"])
+        partes.append(x.groupby(["depto", "nivel", "CLASIFICADOR", "CODIGO"], as_index=False).agg(
+            {"CONCEPTO": "first", **{m: "sum" for m in mm}}))
+    for clasif, col in (("FUENTE", "FUENTE_FINANCIAMIENTO"), ("RUBRO", "RUBRO")):
+        x = ag.assign(CLASIFICADOR=clasif, CODIGO=ag[col], CONCEPTO=ag[f"{col}_NOMBRE"])
+        partes.append(x.groupby(["depto", "nivel", "CLASIFICADOR", "CODIGO"], as_index=False).agg(
+            {"CONCEPTO": "first", **{m: "sum" for m in mm}}))
+    t = pd.concat(partes, ignore_index=True)
+    filas = []
+    for m in meses:
+        x = t[["depto", "nivel", "CLASIFICADOR", "CODIGO", "CONCEPTO", f"m{m}"]].rename(columns={f"m{m}": "RECAUDADO"})
+        filas.append(x.assign(_mes=m))
+    df = pd.concat(filas, ignore_index=True)
+    df["RECAUDADO"] = df["RECAUDADO"].round(2)
+    df["AÑO"], df["_anio"], df["_archivo"] = anio, anio, 0
+    df["MES"] = [f"{m:02d}: {NOMBRE_MES[m - 1]}" for m in df["_mes"]]
+    df["NIVEL_GOBIERNO"], df["_nivel"] = df["nivel"].map(NIVEL_INGRESOS), df["nivel"]
+    df["DEPARTAMENTO"], df["_depto"] = df["depto"].map(DEPTO_INGRESOS), df["depto"]
+    return df[BASES["ingresos"].columnas + INTERNAS + ["_archivo"]]
+
+
+# ── proyectos detrás de las variaciones (como Fiscal_Proyectos.ipynb) ─────────
+TOP_FUNCIONES, TOP_PROYECTOS = 5, 5
+DEPTO_PROYECTOS = {"16": "LORETO", "22": "SAN MARTÍN", "25": "UCAYALI"}
+NIVEL_PROYECTOS = {"E": "GOBIERNO NACIONAL", "R": "GOBIERNO REGIONAL", "M": "GOBIERNOS LOCALES"}
+MES_CORTO = ["Ene", "Feb", "Mar", "Abr", "May", "Jun", "Jul", "Ago", "Set", "Oct", "Nov", "Dic"]
+
+
+def agregar_proyectos(csv):
+    """Devengado mensual de la genérica 2.6 por departamento (meta), nivel, función y producto/proyecto (tres regiones)."""
+    import duckdb
+    ruta = str(csv).replace("'", "''")
+    meses = ", ".join(f'SUM(TRY_CAST("MONTO_DEVENGADO_{m}" AS DOUBLE)) AS m{i}' for i, m in enumerate(MESES, 1))
+    deptos = ", ".join(f"'{d}'" for d in REGIONES)
+    sql = f"""
+        SELECT TRIM(ANO_EJE) AS anio, LPAD(TRIM(DEPARTAMENTO_META), 2, '0') AS depto, TRIM(NIVEL_GOBIERNO) AS nivel,
+               LPAD(TRIM(FUNCION), 2, '0') AS fun, TRIM(PRODUCTO_PROYECTO) AS codigo,
+               ANY_VALUE(TRIM(PRODUCTO_PROYECTO_NOMBRE)) AS proyecto, {meses}
+        FROM read_csv('{ruta}', all_varchar = true, header = true)
+        WHERE CATEGORIA_GASTO = '6' AND TIPO_TRANSACCION = '2' AND GENERICA = '6'
+          AND LPAD(TRIM(DEPARTAMENTO_META), 2, '0') IN ({deptos})
+        GROUP BY ALL"""
+    with duckdb.connect() as con:
+        df = con.execute(sql).df()
+    df["anio"] = df["anio"].astype(int)
+    df[[f"m{i}" for i in range(1, 13)]] = df[[f"m{i}" for i in range(1, 13)]].fillna(0.0)
+    return df
+
+
+def _tops(t):
+    """Igual que el notebook (y Principales variaciones): TOP aumentos y TOP caídas, sin los ítems en 0 en ambos
+    periodos y sin repetir un ítem en las dos listas."""
+    t = t[(t["ANTERIOR"] != 0) | (t["ACTUAL"] != 0)]
+    sube = t.nlargest(TOP_FUNCIONES, "VARIACION")
+    baja = t.drop(sube.index).nsmallest(TOP_FUNCIONES, "VARIACION")
+    return sube, baja
+
+
+def tabla_proyectos(funcion, proy, anio, mes):
+    """La base «inv-proyectos» del mes `mes` de `anio`: por departamento y nivel, las funciones que más explican la
+    variación de la inversión contra el mismo mes del año anterior y sus proyectos con mayor devengado.
+    funcion: inv-dev-funcion armada (ambos años); proy: agregar_proyectos de ambos años."""
+    from proyectos_servidor import filas
+    u, u_ant = pd.Timestamp(anio, mes, 1), pd.Timestamp(anio - 1, mes, 1)
+    f = funcion[funcion["_mes"] == mes].copy()
+    f["cod"] = _codigo(f["FUNCION"]).str.zfill(2).replace({"16": "15"})
+    plan = []
+    for depto, nombre in DEPTO_PROYECTOS.items():
+        for nivel, nnombre in NIVEL_PROYECTOS.items():
+            s = f[(f["_depto"] == depto) & (f["_nivel"] == nivel)]
+            if s.empty or not {anio - 1, anio} <= set(s["_anio"]):
+                continue
+            a = s[s["_anio"] == anio - 1].groupby("cod")["DEVENGADO"].sum().rename("ANTERIOR")
+            b = s[s["_anio"] == anio].groupby("cod")["DEVENGADO"].sum().rename("ACTUAL")
+            t = pd.concat([a, b], axis=1).fillna(0.0)
+            t["VARIACION"] = t["ACTUAL"] - t["ANTERIOR"]
+            dif = float(t["VARIACION"].sum())
+            positivo = dif >= 0
+            sube, baja = _tops(t)
+            fecha = u if positivo else u_ant
+            funciones = []
+            for cod, x in (sube if positivo else baja).iterrows():
+                cods = ["15", "16"] if cod == "15" else [cod]
+                pr = proy[(proy["anio"] == fecha.year) & (proy["depto"] == depto) & (proy["nivel"] == nivel) & proy["fun"].isin(cods)]
+                pr = pr.groupby("codigo", as_index=False).agg(proyecto=("proyecto", "first"), d=(f"m{mes}", "sum"))
+                pr["d"] = pr["d"].round(0)
+                pr = pr[pr["d"] != 0].sort_values("d", ascending=False, kind="stable")   # la Consulta no lista los que no devengaron
+                funciones.append({"nombre": "15: TRANSPORTE (incl. 16: Comunicaciones)" if cod == "15" else
+                                  f"{cod}: {FUNCIONES_NOMBRE.get(cod, '')}",
+                                  "anterior": x["ANTERIOR"], "actual": x["ACTUAL"], "diferencia": x["VARIACION"],
+                                  "proyectos": list(pr.head(TOP_PROYECTOS)[["codigo", "proyecto", "d"]].itertuples(index=False, name=None)),
+                                  "devengado_funcion": float(pr["d"].sum())})
+            plan.append({"cod_depto": depto, "departamento": nombre, "nivel": {"codigo": nivel, "nombre": nnombre},
+                         "diferencia": dif, "positivo": positivo, "fecha": fecha, "funciones": funciones})
+    df = filas({"u": u, "u_ant": u_ant, "etq_mes": lambda x: f"{MES_CORTO[x.month - 1]}-{x:%y}", "plan": plan})
+    if not df.empty:
+        df["_archivo"] = 0
+    return df
+
+
+FUNCIONES_NOMBRE = {f"{i:02d}": n for i, n in enumerate([
+    "LEGISLATIVA", "RELACIONES EXTERIORES", "PLANEAMIENTO, GESTION Y RESERVA DE CONTINGENCIA", "DEFENSA Y SEGURIDAD NACIONAL",
+    "ORDEN PUBLICO Y SEGURIDAD", "JUSTICIA", "TRABAJO", "COMERCIO", "TURISMO", "AGROPECUARIA", "PESCA", "ENERGIA", "MINERIA",
+    "INDUSTRIA", "TRANSPORTE", "COMUNICACIONES", "AMBIENTE", "SANEAMIENTO", "VIVIENDA Y DESARROLLO URBANO", "SALUD",
+    "CULTURA Y DEPORTE", "EDUCACION", "PROTECCION SOCIAL", "PREVISION SOCIAL", "DEUDA PUBLICA"], start=1)}
+
+
 # ── comparación con la página ────────────────────────────────────────────────
 def _codigo(serie):
     """El código al inicio de una etiqueta («15: TRANSPORTE» -> «15», «160101-301422: MUNI…» -> «160101-301422»)."""
@@ -241,6 +403,7 @@ CLAVES = {  # columnas que identifican una fila en cada tabla (las etiquetas se 
     "inv-dev-funcion": ["FUNCION"], "inv-dev-municipalidad": ["FUNCION", "MUNICIPALIDAD"], "inv-dev-fuente": ["COD_FUENTE"],
     "inv-pim-funcion": ["FUNCION"], "inv-pim-municipalidad": ["FUNCION", "MUNICIPALIDAD"],
     "gasto-dev-generica": ["COD_GENERICA", "DESGLOSE"], "gasto-dev-fuente": ["COD_FUENTE"],
+    "ingresos": ["CLASIFICADOR", "CODIGO"], "inv-proyectos": ["FUNCION", "CODIGO"],
 }
 
 
@@ -295,7 +458,9 @@ def leer_pagina(base_id, anio, meses, deptos):
     df["_anio"] = df["AÑO"].astype(int)
     df["_mes"] = df["MES"].astype(str).str.extract(r"^(\d+)")[0].astype(int) if "MES" in df.columns else 0
     df["_depto"] = df["DEPARTAMENTO"].astype(str).str.extract(r"^(\d+)")[0].str.zfill(2)
-    if "NIVEL_GOBIERNO" in df.columns:
+    if base_id == "inv-proyectos":
+        df["_nivel"] = df["NIVEL_GOBIERNO"].map({v: k for k, v in NIVEL_PROYECTOS.items()}).fillna("")
+    elif "NIVEL_GOBIERNO" in df.columns:
         df["_nivel"] = df["NIVEL_GOBIERNO"].astype(str).str[0]
     elif "NIVEL DE GOBIERNO" in df.columns:
         df["_nivel"] = df["NIVEL DE GOBIERNO"].map({v: k for k, v in NIVEL_PIM.items()}).fillna("")
@@ -312,18 +477,20 @@ def deptos_de(base_id):
 def informe(resumenes, anios_info):
     """Resumen en Markdown para la página de la corrida en GitHub."""
     l = ["## Scraper 2.0 (datos abiertos del MEF) contra la página", ""]
+    nombre = {**{b: BASES[b].nombre for b in BASES}, "inv-proyectos": "Proyectos detrás de las variaciones",
+              "ingresos": "Ingresos recaudados (GR y GL)"}
     for anio, info in anios_info.items():
         l.append(f"- **{anio}**: archivo del MEF actualizado el {info['fecha'] or 's/f'}; meses comparados: "
-                 f"{info['meses'] or 'ninguno'}")
+                 f"{info['meses'] or 'ninguno'}" + (f"; ingresos: archivo del {info['fecha_ing']}" if info.get("fecha_ing") else ""))
     l += ["", f"Diferencia: datos abiertos − página. Se cuentan las claves con más de S/ {TOLERANCIA:.0f} de diferencia (menos es redondeo).", "",
           "| Año | Tabla | Claves | Difieren | Total datos abiertos (mill. S/) | Total página (mill. S/) | Mayor diferencia (S/) |",
           "|---|---|---:|---:|---:|---:|---:|"]
     for anio, r in resumenes:
         if r.get("sin_pagina"):
-            l.append(f"| {anio} | {BASES[r['base']].nombre} | {r['claves']:,} | — | {r['total_abiertos'] / 1e6:,.3f} | "
+            l.append(f"| {anio} | {nombre[r['base']]} | {r['claves']:,} | — | {r['total_abiertos'] / 1e6:,.3f} | "
                      "la página no guarda esta tabla para ese año | — |")
             continue
-        l.append(f"| {anio} | {BASES[r['base']].nombre} | {r['claves']:,} | {r['difieren']:,} | "
+        l.append(f"| {anio} | {nombre[r['base']]} | {r['claves']:,} | {r['difieren']:,} | "
                  f"{r['total_abiertos'] / 1e6:,.3f} | {r['total_pagina'] / 1e6:,.3f} | {r['max_dif']:,.0f} |")
     l += ["", "El detalle de cada diferencia está en el artefacto «datos-abiertos» de la corrida (diferencias.csv)."]
     return "\n".join(l) + "\n"
@@ -351,7 +518,9 @@ def main():
     ap.add_argument("--trabajo", default=os.environ.get("DATOS_ABIERTOS_TRABAJO", str(Path.home() / "datos_abiertos")))
     ap.add_argument("--salida", default="", help="carpeta para el CSV de diferencias (por defecto, la de trabajo)")
     ap.add_argument("--sin-comparar", action="store_true", help="no lee la página (sin DATABASE_URL)")
-    ap.add_argument("--cargar", action="store_true", help="guarda las tablas en la base, como una carga normal (aún no se usa)")
+    ap.add_argument("--cargar", action="store_true", help="guarda las tablas del gasto en la base, como una carga normal")
+    ap.add_argument("--sin-ingresos", action="store_true", help="no arma los ingresos")
+    ap.add_argument("--sin-proyectos", action="store_true", help="no arma los proyectos detrás de las variaciones")
     a = ap.parse_args()
 
     ultimo_cerrado = (hoy.year, hoy.month - 1) if hoy.month > 1 else (hoy.year - 1, 12)
@@ -361,6 +530,19 @@ def main():
     salida.mkdir(parents=True, exist_ok=True)
     lista = None if a.csv else recursos()
     resumenes, diferencias, anios_info, cargados = [], [], {}, {}
+    proy, funcion, topes = [], [], {}
+    lista_ing = None if (a.csv or a.sin_ingresos) else recursos(CONJUNTO_INGRESOS)
+
+    def comparar_y_anotar(base_id, df, anio, meses):
+        if a.sin_comparar:
+            return
+        deptos = deptos_de(base_id)
+        pag = leer_pagina(base_id, anio, meses, deptos)
+        r, d = comparar(base_id, df[df["_depto"].isin(deptos)], pag)
+        resumenes.append((anio, r))
+        diferencias.append(d)
+        print(f"   {base_id:<24} claves {r['claves']:>7,}  difieren {r['difieren']:>6,}  "
+              f"total {r['total_abiertos'] / 1e6:>12,.3f} vs {r['total_pagina'] / 1e6:>12,.3f} mill.", flush=True)
     for anio in anios:
         t0 = time.time()
         if a.csv:
@@ -371,6 +553,8 @@ def main():
             csv, fecha = descargar(url, trabajo / str(anio))
         print(f"{anio}: agregando {csv.name} ({csv.stat().st_size / 2**30:.1f} GB)…", flush=True)
         ag = agregar(csv)
+        if not a.sin_proyectos:
+            proy.append(agregar_proyectos(csv))
         if not a.csv:
             csv.unlink()                                    # 2.7 GB: no se guarda
         tope = ultimo_mes(ag[ag["anio"] == anio])
@@ -382,19 +566,34 @@ def main():
         if not meses:
             continue
         armadas = tablas(ag, anio, meses)
+        topes[anio] = tope
+        funcion.append(armadas["inv-dev-funcion"])
         for base_id in BASES_DA:
             df = armadas[base_id]
             df.to_csv(salida / f"{base_id}_{anio}.csv", index=False, encoding="utf-8-sig")
-            if not a.sin_comparar:
-                deptos = deptos_de(base_id)
-                pag = leer_pagina(base_id, anio, meses, deptos)
-                r, d = comparar(base_id, df[df["_depto"].isin(deptos)], pag)
-                resumenes.append((anio, r))
-                diferencias.append(d)
-                print(f"   {base_id:<24} claves {r['claves']:>7,}  difieren {r['difieren']:>6,}  "
-                      f"total {r['total_abiertos'] / 1e6:>12,.3f} vs {r['total_pagina'] / 1e6:>12,.3f} mill.", flush=True)
+            comparar_y_anotar(base_id, df, anio, meses)
+        if lista_ing is not None:                     # ingresos: archivo de ~6 MB por año (solo se compara)
+            try:
+                csv_i, fecha_i = descargar(url_del_anio(anio, lista_ing, "Ingreso-Recaudado"), trabajo / f"ing{anio}")
+                anios_info[anio]["fecha_ing"] = fecha_i
+                ing = tabla_ingresos(agregar_ingresos(csv_i), anio, meses)
+                csv_i.unlink()
+                ing.to_csv(salida / f"ingresos_{anio}.csv", index=False, encoding="utf-8-sig")
+                comparar_y_anotar("ingresos", ing, anio, meses)
+            except Exception as e:                      # los ingresos no detienen al gasto
+                print(f"   ingresos {anio}: no se pudieron armar ({type(e).__name__}: {e})", flush=True)
         if a.cargar:
             cargados[anio] = cargar(armadas)
+    # proyectos: el último mes del año más reciente contra el mismo mes del año anterior (solo se compara)
+    if proy and topes:
+        anio = max(topes)
+        if anio - 1 in topes and topes[anio] and topes[anio - 1] >= topes[anio]:
+            try:
+                pj = tabla_proyectos(pd.concat(funcion, ignore_index=True), pd.concat(proy, ignore_index=True), anio, topes[anio])
+                pj.to_csv(salida / f"inv-proyectos_{anio}-{topes[anio]:02d}.csv", index=False, encoding="utf-8-sig")
+                comparar_y_anotar("inv-proyectos", pj, anio, [topes[anio]])
+            except Exception as e:
+                print(f"   proyectos: no se pudieron armar ({type(e).__name__}: {e})", flush=True)
     if resumenes:
         texto = informe(resumenes, anios_info)
         print(texto)
