@@ -329,6 +329,22 @@ def leer(base_id, deptos, niveles, desde, hasta):
     return _con_cache(b.tabla, ("leer", f[0], tuple(sorted(f[1].items()))), cargar)
 
 
+def iterar(base_id, deptos, niveles, desde, hasta, lote=20000):
+    """Las mismas filas y el mismo orden que leer(), por partes de `lote` filas (DataFrames con las columnas de la hoja),
+    ordenadas en la base de datos. Para las descargas grandes: el detalle municipal de dos años (más de 350 mil filas)
+    leído entero pasaba los 512 MB del servidor y Render lo reiniciaba (502)."""
+    b = BASES[base_id]
+    f = _filtro(b, deptos, niveles, desde, hasta)
+    if f is None or not existe(b.tabla):
+        return
+    with motor().connect().execution_options(stream_results=True) as cx:
+        tiene = {c["name"] for c in inspect(cx).get_columns(b.tabla)}
+        orden = ", ".join(f'"{c}"' + (" DESC" if i == 0 else "") for i, c in enumerate(_orden(b)) if c in tiene)
+        for parte in pd.read_sql(text(f'SELECT * FROM "{b.tabla}" WHERE {f[0]} ORDER BY {orden}'), cx, params=f[1],
+                                 chunksize=lote):
+            yield _completar(parte, b)[b.columnas]
+
+
 def muestra(base_id, deptos, niveles, desde, hasta, filas):
     """(número de filas, las primeras «filas» en el orden de las hojas), contadas y cortadas en la base de datos: la
     vista previa de descargas antes leía la base entera (cientos de miles de filas) para mostrar 8, en cada cambio de filtro."""
