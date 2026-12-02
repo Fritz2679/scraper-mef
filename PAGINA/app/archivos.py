@@ -3,6 +3,8 @@ centrados en la fila 1, montos con separador de miles y los mismos anchos de col
 import io
 import zipfile
 
+import pandas as pd
+
 from openpyxl import Workbook
 from openpyxl.cell import WriteOnlyCell
 from openpyxl.styles import Alignment
@@ -11,9 +13,9 @@ from .catalogo import BASES
 
 
 def excel(tablas):
-    """tablas: {base_id: DataFrame} en el orden del catálogo -> bytes del .xlsx. En modo de solo escritura (va directo a
-    un archivo temporal): con el modo normal, 180 mil filas (DEV Función·Municipalidad, 25 departamentos, dos años)
-    pasaban de 450 MB y Render reiniciaba el servicio (502)."""
+    """tablas: {base_id: DataFrame o partes (iterable de DataFrames, db.iterar)} en el orden del catálogo -> bytes del
+    .xlsx. En modo de solo escritura (va directo a un archivo temporal): con el modo normal, 180 mil filas (DEV
+    Función·Municipalidad, 25 departamentos, dos años) pasaban de 450 MB y Render reiniciaba el servicio (502)."""
     wb = Workbook(write_only=True)
     centro = Alignment(horizontal="center")
     for base_id, df in tablas.items():
@@ -28,7 +30,8 @@ def excel(tablas):
             cab.append(celda)
         ws.append(cab)
         j = b.columnas.index(b.valor)
-        for fila in df.itertuples(index=False):
+        partes = [df] if isinstance(df, pd.DataFrame) else df
+        for fila in (f for parte in partes for f in parte.itertuples(index=False)):
             fila = list(fila)
             v = fila[j]
             celda = WriteOnlyCell(ws, value=None if v is None or (isinstance(v, float) and v != v) else v)

@@ -369,14 +369,17 @@ def vista_previa(base: str = "", departamento: str = "", nivel: str = "", desde:
 def descargas(base: str = "", departamento: str = "", nivel: str = "", desde: str = "", hasta: str = "",
               formato: str = Query("xlsx", pattern="^(xlsx|csv|json)$"), pagina: int = Query(1, ge=1), tamano: int = Query(1000, ge=1, le=10000)):
     bases, deptos, niveles = _filtros(base, departamento, nivel, desde, hasta)
-    tablas = _tablas(bases, deptos, niveles, desde, hasta)
+    if formato != "xlsx":
+        tablas = _tablas(bases, deptos, niveles, desde, hasta)
     if formato == "json":
         ini = (pagina - 1) * tamano
         return JSONResponse({b: {"filas": len(df), "pagina": pagina, "datos": _registros(df.iloc[ini:ini + tamano])}
                              for b, df in tablas.items()})
     if formato == "xlsx":
+        # por partes, ordenadas en la base: el detalle municipal entero no cabe en la memoria del servidor
         nombre = f"{_prefijo(bases)}_{desde}_{hasta}.xlsx"
-        contenido, tipo = archivos.excel(tablas), "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+        partes = {b: db.iterar(b, deptos, niveles, desde, hasta) for b in bases}
+        contenido, tipo = archivos.excel(partes), "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
     elif len(tablas) == 1:
         b = bases[0]
         nombre, contenido, tipo = f"{BASES[b].hoja} {desde}_{hasta} - {_sufijo(deptos)}.csv", archivos.csv(tablas[b]), "text/csv"
