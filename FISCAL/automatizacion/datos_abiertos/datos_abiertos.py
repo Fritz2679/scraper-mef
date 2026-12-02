@@ -483,6 +483,8 @@ def informe(resumenes, anios_info):
     for anio, info in anios_info.items():
         l.append(f"- **{anio}**: archivo del MEF actualizado el {info['fecha'] or 's/f'}; meses comparados: "
                  f"{info['meses'] or 'ninguno'}" + (f"; ingresos: archivo del {info['fecha_ing']}" if info.get("fecha_ing") else ""))
+        if info.get("no_cargado"):
+            l.append(f"  - ⛔ {info['no_cargado']}")
     l += ["", f"Diferencia: datos abiertos − página. Se cuentan las claves con más de S/ {TOLERANCIA:.0f} de diferencia (menos es redondeo).", "",
           "| Año | Tabla | Claves | Difieren | Total datos abiertos (mill. S/) | Total página (mill. S/) | Mayor diferencia (S/) |",
           "|---|---|---:|---:|---:|---:|---:|"]
@@ -495,6 +497,19 @@ def informe(resumenes, anios_info):
                  f"{r['total_abiertos'] / 1e6:,.3f} | {r['total_pagina'] / 1e6:,.3f} | {r['max_dif']:,.0f} |")
     l += ["", "El detalle de cada diferencia está en el artefacto «datos-abiertos» de la corrida (diferencias.csv)."]
     return "\n".join(l) + "\n"
+
+
+def archivo_del_mes(fecha_http, hoy=None):
+    """¿El MEF ya actualizó el archivo este mes? (cabecera Last-Modified). El archivo mensual se publica alrededor del día
+    2: si es de un mes anterior, cargarlo pisaría con cifras viejas lo que la página ya tiene (p. ej. el último mes
+    raspado de la Consulta Amigable)."""
+    from email.utils import parsedate_to_datetime
+    hoy = hoy or date.today()
+    try:
+        f = parsedate_to_datetime(fecha_http).date()
+    except (TypeError, ValueError):
+        return False
+    return f >= date(hoy.year, hoy.month, 1)
 
 
 def cuadra_con_la_pagina(base_id, df, anio, meses):
@@ -544,6 +559,8 @@ def main():
     ap.add_argument("--cargar", action="store_true", help="guarda las tablas del gasto en la base, como una carga normal")
     ap.add_argument("--cargar-ingresos-proyectos", action="store_true",
                     help="guarda también ingresos y proyectos (reemplazan lo que había; las diferencias quedan en el informe)")
+    ap.add_argument("--forzar-carga", action="store_true",
+                    help="carga aunque el archivo mensual del MEF no se haya actualizado este mes")
     ap.add_argument("--sin-ingresos", action="store_true", help="no arma los ingresos")
     ap.add_argument("--sin-proyectos", action="store_true", help="no arma los proyectos detrás de las variaciones")
     a = ap.parse_args()
@@ -557,9 +574,10 @@ def main():
     resumenes, diferencias, anios_info, cargados = [], [], {}, {}
     proy, funcion, topes = [], [], {}
     controles = []                                        # (tabla, año, cargada, motivo) de ingresos y proyectos
+    vigente = {}                                          # año -> ¿su archivo mensual se actualizó este mes?
 
     def cargar_si_cuadra(base_id, df, anio, meses):
-        if not a.cargar_ingresos_proyectos:
+        if not a.cargar_ingresos_proyectos or not vigente.get(anio, True):
             return
         # se carga siempre (el MEF ajusta meses pasados con frecuencia); la comparación queda solo como información
         ok, texto = cuadra_con_la_pagina(base_id, df, anio, meses) if not a.sin_comparar else (True, "sin comparar")
@@ -586,6 +604,8 @@ def main():
             url = url_del_anio(anio, lista)
             print(f"{anio}: bajando {url}", flush=True)
             csv, fecha = descargar(url, trabajo / str(anio))
+            if "Mensual" in url and not a.forzar_carga:
+                vigente[anio] = archivo_del_mes(fecha)
         print(f"{anio}: agregando {csv.name} ({csv.stat().st_size / 2**30:.1f} GB)…", flush=True)
         ag = agregar(csv)
         if not a.sin_proyectos:
@@ -618,7 +638,12 @@ def main():
                 cargar_si_cuadra("ingresos", ing, anio, meses)
             except Exception as e:                      # los ingresos no detienen al gasto
                 print(f"   ingresos {anio}: no se pudieron armar ({type(e).__name__}: {e})", flush=True)
-        if a.cargar:
+        if a.cargar and not vigente.get(anio, True):
+            aviso = (f"{anio}: NO se cargó: el archivo del MEF es del {fecha} (aún no publica la actualización de este mes); "
+                     "la página se queda como estaba")
+            print("   " + aviso, flush=True)
+            anios_info[anio]["no_cargado"] = aviso
+        elif a.cargar:
             cargados.setdefault(anio, {}).update(cargar(armadas))
     # proyectos: el último mes del año más reciente contra el mismo mes del año anterior (solo se compara)
     if proy and topes:
