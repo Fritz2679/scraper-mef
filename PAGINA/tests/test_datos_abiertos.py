@@ -189,18 +189,18 @@ def test_proyectos_como_el_notebook():
     assert tr["PCT_FUNCION"].tolist() == [71.4, 14.3, 14.3] and tr["DIFERENCIA_FUNCION"].iloc[0] == 250
 
 
-def test_ingresos_y_proyectos_solo_se_cargan_si_cuadran(armadas, tmp_path, monkeypatch):
+def test_informe_de_ingresos_y_proyectos_detecta_diferencias(armadas, tmp_path, monkeypatch):
     from app import db
     monkeypatch.setenv("DATABASE_URL", f"sqlite:///{tmp_path / 'prueba.db'}")
     db.reiniciar_motor()
     try:
         df = armadas["inv-dev-fuente"]
-        assert da.cuadra_con_la_pagina("inv-dev-fuente", df, 2026, [9, 10])[0]            # la página vacía: entra
+        assert da.cuadra_con_la_pagina("inv-dev-fuente", df, 2026, [9, 10])[0]            # la página vacía: sin diferencias
         da.guardar_base("inv-dev-fuente", df[df["_mes"] == 9])
         ok, texto = da.cuadra_con_la_pagina("inv-dev-fuente", df, 2026, [9, 10])
-        assert ok and "meses nuevos: [10]" in texto                                       # octubre es nuevo: entra
+        assert ok and "meses nuevos: [10]" in texto                                       # octubre es nuevo
         otro = df.copy()
         otro.loc[otro["_mes"] == 9, "DEVENGADO"] += 1000
-        assert not da.cuadra_con_la_pagina("inv-dev-fuente", otro, 2026, [9, 10])[0]     # septiembre no cuadra: no entra
+        assert not da.cuadra_con_la_pagina("inv-dev-fuente", otro, 2026, [9, 10])[0]     # septiembre no cuadra: se informa
     finally:
         db.reiniciar_motor()

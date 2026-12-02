@@ -2,7 +2,7 @@
 # Baja el «Devengado Mensual» de cada año (un ZIP de ~120 MB), arma con DuckDB las mismas tablas que llena el scraper del
 # MEF y las compara con lo que tiene la página. También arma, solo para comparar (aún no se cargan), los INGRESOS
 # («Recaudado Mensual», ~6 MB por año) y los PROYECTOS detrás de las variaciones del último mes. «cargar» guarda el gasto
-# y, SOLO si en los meses que la página ya tiene no hay ninguna diferencia, también los ingresos y los proyectos.
+# y también los ingresos y los proyectos (las diferencias con lo que había quedan en el informe, sin frenar la carga).
 #   · cada mes, el día 4 (08:23 de Lima): el MEF publica el archivo mensual el día 2 por la tarde y el scraper del MEF
 #     (con su año anterior) termina entre el 2 y el 3
 #   · a mano: Actions → «Fiscal · datos abiertos (Scraper 2.0)» → Run workflow
@@ -21,7 +21,7 @@ on:
         type: string
         default: ""
       cargar:
-        description: "Guardar en la base: el gasto, y los ingresos y proyectos solo si cuadran sin diferencias con lo que ya tiene la página"
+        description: "Guardar en la base el gasto, los ingresos y los proyectos (reemplazan esos meses del scraper actual)"
         type: boolean
         default: false
 
