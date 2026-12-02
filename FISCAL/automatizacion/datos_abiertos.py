@@ -48,7 +48,7 @@ NOMBRE_MES = ["Enero", "Febrero", "Marzo", "Abril", "Mayo", "Junio", "Julio", "A
 INVERSION = ("6", "2", "6")                                     # categoría, tipo de transacción y genérica de la 2.6
 BASES_DA = ["inv-dev-funcion", "inv-dev-municipalidad", "inv-dev-fuente", "inv-pim-funcion", "inv-pim-municipalidad",
             "gasto-dev-generica", "gasto-dev-fuente"]
-TOLERANCIA = 1.0                                                # soles: diferencias menores son redondeo
+TOLERANCIA = 5.0                                                # soles: redondeo (el total municipal suma cientos de filas redondeadas)
 _RE_MANCOM = re.compile(r"mancomunidad", re.I)
 
 
@@ -305,6 +305,7 @@ def leer_pagina(base_id, anio, meses, deptos):
 
 
 def deptos_de(base_id):
+    """Departamentos que la página guarda en cada tabla (inv-dev-funcion: solo las tres regiones)."""
     return NACIONAL if base_id in ("inv-dev-municipalidad", "inv-pim-funcion", "inv-pim-municipalidad") else REGIONES
 
 
@@ -314,7 +315,7 @@ def informe(resumenes, anios_info):
     for anio, info in anios_info.items():
         l.append(f"- **{anio}**: archivo del MEF actualizado el {info['fecha'] or 's/f'}; meses comparados: "
                  f"{info['meses'] or 'ninguno'}")
-    l += ["", f"Diferencia: datos abiertos − página. Se cuentan las claves con más de S/ {TOLERANCIA:.0f} de diferencia.", "",
+    l += ["", f"Diferencia: datos abiertos − página. Se cuentan las claves con más de S/ {TOLERANCIA:.0f} de diferencia (menos es redondeo).", "",
           "| Año | Tabla | Claves | Difieren | Total datos abiertos (mill. S/) | Total página (mill. S/) | Mayor diferencia (S/) |",
           "|---|---|---:|---:|---:|---:|---:|"]
     for anio, r in resumenes:
@@ -371,8 +372,9 @@ def main():
             df = armadas[base_id]
             df.to_csv(salida / f"{base_id}_{anio}.csv", index=False, encoding="utf-8-sig")
             if not a.sin_comparar:
-                pag = leer_pagina(base_id, anio, meses, deptos_de(base_id))
-                r, d = comparar(base_id, df, pag)
+                deptos = deptos_de(base_id)
+                pag = leer_pagina(base_id, anio, meses, deptos)
+                r, d = comparar(base_id, df[df["_depto"].isin(deptos)], pag)
                 resumenes.append((anio, r))
                 diferencias.append(d)
                 print(f"   {base_id:<24} claves {r['claves']:>7,}  difieren {r['difieren']:>6,}  "
