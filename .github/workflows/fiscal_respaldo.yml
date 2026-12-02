@@ -1,13 +1,16 @@
 # Respaldo de la corrida mensual del scraper del MEF: GitHub puede retrasar o descartar las tareas programadas cuando sus
-# servidores están cargados (el 2 de diciembre de 2026 no lanzó «Fiscal · scraper del MEF»). El día 3, este flujo revisa si
-# desde el día 2 hubo una corrida del año en curso (programada o a mano) que terminó bien o sigue en marcha; si no la hubo,
-# lanza «Fiscal · scraper del MEF» (año en curso) y «Fiscal · año anterior», que espera en cola a que termine el primero.
-#   · a mano: Actions → «Fiscal · respaldo del día 3» → Run workflow (solo lanza si falta la corrida del mes)
-name: Fiscal · respaldo del día 3
+# servidores están cargados (el 2 de diciembre de 2026 no lanzó «Fiscal · scraper del MEF»). El día 2, cada 2 horas desde
+# las 08:05 de Lima, y el día 3 a las 06:17, este flujo revisa si desde el día 2 hubo una corrida del año en curso
+# (programada o a mano) que terminó bien o sigue en marcha; si no la hubo, lanza «Fiscal · scraper del MEF» (año en curso)
+# y «Fiscal · año anterior», que espera en cola a que termine el primero. Si ya van 3 intentos fallidos en el mes, no
+# lanza más (el problema no es de GitHub y hay que revisarlo).
+#   · a mano: Actions → «Fiscal · respaldo» → Run workflow (solo lanza si falta la corrida del mes)
+name: Fiscal · respaldo
 
 on:
   schedule:
-    - cron: "17 11 3 * *"          # 11:17 UTC = 06:17 en Lima (minuto no redondo: menos cola en GitHub)
+    - cron: "5 13-23/2 2 * *"      # día 2: 08:05, 10:05, …, 18:05 en Lima (13:05 a 23:05 UTC)
+    - cron: "17 11 3 * *"          # día 3: 11:17 UTC = 06:17 en Lima (minutos no redondos: menos cola en GitHub)
   workflow_dispatch:
 
 permissions:
@@ -30,6 +33,12 @@ jobs:
           echo "Corridas del año en curso desde $desde (bien o en marcha): $hechas"
           if [ "$hechas" -gt 0 ]; then
             echo "La corrida del mes ya se hizo: no se lanza nada."
+            exit 0
+          fi
+          intentos=$(gh api "repos/$REPO/actions/workflows/fiscal_scraper.yml/runs?per_page=50&created=>=$desde" \
+            --jq '[.workflow_runs[] | select(.display_title == "Scraper del MEF · año en curso")] | length')
+          if [ "$intentos" -ge 3 ]; then
+            echo "::warning::Ya van $intentos corridas fallidas del año en curso este mes: no se lanza otra. Revisa los registros."
             exit 0
           fi
           echo "Falta la corrida del mes: se lanzan el scraper del MEF y el año anterior."
