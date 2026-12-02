@@ -1,0 +1,38 @@
+# Respaldo de la corrida mensual del scraper del MEF: GitHub puede retrasar o descartar las tareas programadas cuando sus
+# servidores están cargados (el 2 de diciembre de 2026 no lanzó «Fiscal · scraper del MEF»). El día 3, este flujo revisa si
+# desde el día 2 hubo una corrida del año en curso (programada o a mano) que terminó bien o sigue en marcha; si no la hubo,
+# lanza «Fiscal · scraper del MEF» (año en curso) y «Fiscal · año anterior», que espera en cola a que termine el primero.
+#   · a mano: Actions → «Fiscal · respaldo del día 3» → Run workflow (solo lanza si falta la corrida del mes)
+name: Fiscal · respaldo del día 3
+
+on:
+  schedule:
+    - cron: "17 11 3 * *"          # 11:17 UTC = 06:17 en Lima (minuto no redondo: menos cola en GitHub)
+  workflow_dispatch:
+
+permissions:
+  actions: write
+
+jobs:
+  revisar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Lanzar la corrida del mes si no se hizo
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+        run: |
+          desde=$(date -u +%Y-%m-02T00:00:00Z)
+          hechas=$(gh api "repos/$REPO/actions/workflows/fiscal_scraper.yml/runs?per_page=50&created=>=$desde" \
+            --jq '[.workflow_runs[] | select(.display_title == "Scraper del MEF · año en curso")
+                   | select(.status != "completed" or .conclusion == "success")] | length')
+          echo "Corridas del año en curso desde $desde (bien o en marcha): $hechas"
+          if [ "$hechas" -gt 0 ]; then
+            echo "La corrida del mes ya se hizo: no se lanza nada."
+            exit 0
+          fi
+          echo "Falta la corrida del mes: se lanzan el scraper del MEF y el año anterior."
+          gh api -X POST "repos/$REPO/actions/workflows/fiscal_scraper.yml/dispatches" -f ref=main
+          sleep 10                    # el año anterior entra después a la cola del grupo fiscal-scraper
+          gh api -X POST "repos/$REPO/actions/workflows/fiscal_anio_anterior.yml/dispatches" -f ref=main
