@@ -12,6 +12,7 @@ FISCAL/
 │
 ├── automatizacion/               los notebooks sin Colab, en GitHub Actions (.github/workflows/fiscal_*.yml)
 │   ├── scraper_servidor.py           corre Fiscal_Scraper y carga lo descargado en la base (Neon)
+│   ├── datos_abiertos.py             Scraper 2.0: las mismas tablas desde los datos abiertos del MEF (por ahora solo compara)
 │   ├── procesamiento_servidor.py     corre Fiscal_Procesamiento y guarda sus Excel en la página
 │   ├── proyectos_servidor.py         corre Fiscal_Proyectos y guarda los proyectos en la base
 │   ├── ingresos_mef.py               ingresos de los Gobiernos Regionales y Locales (Consulta Amigable de Ingresos)
