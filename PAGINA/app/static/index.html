@@ -1620,7 +1620,7 @@
   // un archivo soltado fuera de la zona de subida no debe abrirse en la pestaña (se perdería la página)
   ["dragover", "drop"].forEach((t) => window.addEventListener(t, (ev) => { if (ev.dataTransfer && [...ev.dataTransfer.types].includes("Files")) ev.preventDefault(); }));
   const ESTADO_CORRIDA = (c) => c.estado !== "completed" ? (c.estado === "queued" && !(c.progreso && c.progreso.length) ? '<span class="chip vacio">en cola</span>' : '<span class="chip vacio">corriendo</span>')
-    : c.resultado === "success" ? '<span class="chip ok">terminó bien</span>' : c.resultado === "cancelled" ? '<span class="chip falta">cancelada</span>' : '<span class="chip error">falló</span>';
+    : c.resultado === "success" ? '<span class="chip ok">terminó bien</span>' : c.resultado === "cancelled" ? '<span class="chip falta">cancelada</span>' : c.resultado === "skipped" ? '<span class="chip falta" title="GitHub no la ejecutó: no se cumplió su condición (no tocó la base)">no se ejecutó</span>' : '<span class="chip error">falló</span>';
   // botón para cancelar una corrida en curso (en GitHub); la base no se toca porque la carga va al final de la corrida
   const CANCELAR = (c) => c.estado === "completed" ? "" : `<button class="btn sec chico" type="button" data-cancelar="${c.id}" data-titulo="${esc(c.titulo || "")}">Cancelar</button>`;
   document.addEventListener("click", async (ev) => {
