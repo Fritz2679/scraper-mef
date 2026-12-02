@@ -120,3 +120,19 @@ def test_leer_pagina_y_comparar_lo_mismo_no_da_diferencias(armadas, tmp_path, mo
         assert r["total_pagina"] == 0
     finally:
         db.reiniciar_motor()
+
+
+def test_cargar_guarda_solo_los_departamentos_de_cada_tabla(armadas, tmp_path, monkeypatch):
+    from app import db
+    monkeypatch.setenv("DATABASE_URL", f"sqlite:///{tmp_path / 'prueba.db'}")
+    db.reiniciar_motor()
+    try:
+        hechos = da.cargar(armadas)
+        assert hechos["inv-dev-funcion"]["departamentos"] == ["16"]          # Lima (15) no: la página guarda solo LOR, SMN, UCA
+        assert "15" in hechos["inv-pim-funcion"]["departamentos"]            # el PIM sí va para los 25 departamentos
+        assert hechos["gasto-dev-generica"]["periodos"] == ["2026-09", "2026-10"]
+        r, _ = da.comparar("inv-dev-funcion", armadas["inv-dev-funcion"].query("_depto in @da.REGIONES"),
+                           da.leer_pagina("inv-dev-funcion", 2026, [9, 10], da.REGIONES))
+        assert r["difieren"] == 0
+    finally:
+        db.reiniciar_motor()

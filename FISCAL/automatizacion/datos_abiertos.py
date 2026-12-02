@@ -329,6 +329,20 @@ def informe(resumenes, anios_info):
     return "\n".join(l) + "\n"
 
 
+def cargar(armadas):
+    """Guarda las tablas como una carga normal (reemplaza los mismos meses, departamentos y niveles), solo en los
+    departamentos que la página guarda en cada una. Lo que no viene (p. ej. un mes que el MEF aún no publica) no se toca."""
+    from app import db
+    hechos = {}
+    for base_id in BASES_DA:
+        df = armadas[base_id]
+        df = df[df["_depto"].isin(deptos_de(base_id))].copy()
+        hechos[base_id] = {"filas": db.guardar(base_id, df), "departamentos": sorted(df["_depto"].unique().tolist()),
+                           "periodos": sorted({f"{a}" if m == 0 else f"{a}-{m:02d}" for a, m in zip(df["_anio"], df["_mes"])})}
+        print(f"   guardado {base_id}: {hechos[base_id]['filas']:,} filas", flush=True)
+    return hechos
+
+
 def main():
     hoy = date.today()
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
@@ -346,7 +360,7 @@ def main():
     salida = Path(a.salida or trabajo)
     salida.mkdir(parents=True, exist_ok=True)
     lista = None if a.csv else recursos()
-    resumenes, diferencias, anios_info = [], [], {}
+    resumenes, diferencias, anios_info, cargados = [], [], {}, {}
     for anio in anios:
         t0 = time.time()
         if a.csv:
@@ -380,9 +394,7 @@ def main():
                 print(f"   {base_id:<24} claves {r['claves']:>7,}  difieren {r['difieren']:>6,}  "
                       f"total {r['total_abiertos'] / 1e6:>12,.3f} vs {r['total_pagina'] / 1e6:>12,.3f} mill.", flush=True)
         if a.cargar:
-            from app import db
-            for base_id in BASES_DA:
-                print(f"   guardado {base_id}: {db.guardar(base_id, armadas[base_id].copy())} filas", flush=True)
+            cargados[anio] = cargar(armadas)
     if resumenes:
         texto = informe(resumenes, anios_info)
         print(texto)
@@ -390,6 +402,12 @@ def main():
             with open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as f:
                 f.write(texto)
         pd.concat(diferencias, ignore_index=True).to_csv(salida / "diferencias.csv", index=False, encoding="utf-8-sig")
+    if cargados:
+        from app import db
+        db.registrar_carga(f"datos abiertos del MEF ({date.today().isoformat()})",
+                           {"bases": {f"{b} {anio}": v for anio, r in cargados.items() for b, v in r.items()},
+                            "avisos": [f"{anio}: {anios_info[anio]['meses']} (archivo del MEF del {anios_info[anio]['fecha']})"
+                                       for anio in cargados]})
 
 
 if __name__ == "__main__":
