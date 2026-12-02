@@ -496,6 +496,28 @@ def informe(resumenes, anios_info):
     return "\n".join(l) + "\n"
 
 
+def cuadra_con_la_pagina(base_id, df, anio, meses):
+    """Control antes de cargar ingresos y proyectos: en los meses que la página YA tiene, ¿0 diferencias?
+    -> (bool, texto). Los meses que la página aún no tiene no tienen con qué compararse (entran sin control)."""
+    deptos = deptos_de(base_id)
+    pag = leer_pagina(base_id, anio, meses, deptos)
+    df = df[df["_depto"].isin(deptos)]
+    if pag.empty:
+        return True, "la página no tenía esos meses"
+    comunes = set(pag["_mes"].astype(int))
+    r, _ = comparar(base_id, df[df["_mes"].isin(comunes)], pag)
+    nuevos = sorted(set(df["_mes"].astype(int)) - comunes)
+    texto = f"{r['difieren']} diferencias en los meses que ya tenía" + (f"; meses nuevos: {nuevos}" if nuevos else "")
+    return r["difieren"] == 0, texto
+
+
+def guardar_base(base_id, df):
+    from app import db
+    df = df[df["_depto"].isin(deptos_de(base_id))].copy()
+    return {"filas": db.guardar(base_id, df), "departamentos": sorted(df["_depto"].unique().tolist()),
+            "periodos": sorted({f"{a}" if m == 0 else f"{a}-{int(m):02d}" for a, m in zip(df["_anio"], df["_mes"])})}
+
+
 def cargar(armadas):
     """Guarda las tablas como una carga normal (reemplaza los mismos meses, departamentos y niveles), solo en los
     departamentos que la página guarda en cada una. Lo que no viene (p. ej. un mes que el MEF aún no publica) no se toca."""
@@ -519,6 +541,8 @@ def main():
     ap.add_argument("--salida", default="", help="carpeta para el CSV de diferencias (por defecto, la de trabajo)")
     ap.add_argument("--sin-comparar", action="store_true", help="no lee la página (sin DATABASE_URL)")
     ap.add_argument("--cargar", action="store_true", help="guarda las tablas del gasto en la base, como una carga normal")
+    ap.add_argument("--cargar-ingresos-proyectos", action="store_true",
+                    help="guarda también ingresos y proyectos, solo si en los meses que la página ya tiene no hay diferencias")
     ap.add_argument("--sin-ingresos", action="store_true", help="no arma los ingresos")
     ap.add_argument("--sin-proyectos", action="store_true", help="no arma los proyectos detrás de las variaciones")
     a = ap.parse_args()
@@ -531,6 +555,18 @@ def main():
     lista = None if a.csv else recursos()
     resumenes, diferencias, anios_info, cargados = [], [], {}, {}
     proy, funcion, topes = [], [], {}
+    controles = []                                        # (tabla, año, cargada, motivo) de ingresos y proyectos
+
+    def cargar_si_cuadra(base_id, df, anio, meses):
+        if not a.cargar_ingresos_proyectos:
+            return
+        ok, texto = cuadra_con_la_pagina(base_id, df, anio, meses)
+        if ok:
+            cargados.setdefault(anio, {})[base_id] = guardar_base(base_id, df)
+            print(f"   guardado {base_id} {anio}: {cargados[anio][base_id]['filas']:,} filas ({texto})", flush=True)
+        else:
+            print(f"   NO se guardó {base_id} {anio}: {texto}", flush=True)
+        controles.append((base_id, anio, ok, texto))
     lista_ing = None if (a.csv or a.sin_ingresos) else recursos(CONJUNTO_INGRESOS)
 
     def comparar_y_anotar(base_id, df, anio, meses):
@@ -580,10 +616,11 @@ def main():
                 csv_i.unlink()
                 ing.to_csv(salida / f"ingresos_{anio}.csv", index=False, encoding="utf-8-sig")
                 comparar_y_anotar("ingresos", ing, anio, meses)
+                cargar_si_cuadra("ingresos", ing, anio, meses)
             except Exception as e:                      # los ingresos no detienen al gasto
                 print(f"   ingresos {anio}: no se pudieron armar ({type(e).__name__}: {e})", flush=True)
         if a.cargar:
-            cargados[anio] = cargar(armadas)
+            cargados.setdefault(anio, {}).update(cargar(armadas))
     # proyectos: el último mes del año más reciente contra el mismo mes del año anterior (solo se compara)
     if proy and topes:
         anio = max(topes)
@@ -592,10 +629,14 @@ def main():
                 pj = tabla_proyectos(pd.concat(funcion, ignore_index=True), pd.concat(proy, ignore_index=True), anio, topes[anio])
                 pj.to_csv(salida / f"inv-proyectos_{anio}-{topes[anio]:02d}.csv", index=False, encoding="utf-8-sig")
                 comparar_y_anotar("inv-proyectos", pj, anio, [topes[anio]])
+                cargar_si_cuadra("inv-proyectos", pj, anio, [topes[anio]])
             except Exception as e:
                 print(f"   proyectos: no se pudieron armar ({type(e).__name__}: {e})", flush=True)
     if resumenes:
         texto = informe(resumenes, anios_info)
+        if controles:
+            texto += "\n### Carga de ingresos y proyectos (solo si no hay diferencias)\n\n" + "\n".join(
+                f"- {'✅ cargado' if ok else '⛔ NO cargado'}: {b} {anio} ({t})" for b, anio, ok, t in controles) + "\n"
         print(texto)
         if os.environ.get("GITHUB_STEP_SUMMARY"):
             with open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as f:

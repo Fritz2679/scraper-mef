@@ -1,7 +1,8 @@
 # Scraper 2.0 · la base fiscal desde el Portal de Datos Abiertos del MEF (FISCAL/automatizacion/datos_abiertos.py).
 # Baja el «Devengado Mensual» de cada año (un ZIP de ~120 MB), arma con DuckDB las mismas tablas que llena el scraper del
 # MEF y las compara con lo que tiene la página. También arma, solo para comparar (aún no se cargan), los INGRESOS
-# («Recaudado Mensual», ~6 MB por año) y los PROYECTOS detrás de las variaciones del último mes. «cargar» guarda el gasto.
+# («Recaudado Mensual», ~6 MB por año) y los PROYECTOS detrás de las variaciones del último mes. «cargar» guarda el gasto
+# y, SOLO si en los meses que la página ya tiene no hay ninguna diferencia, también los ingresos y los proyectos.
 #   · cada mes, el día 4 (08:23 de Lima): el MEF publica el archivo mensual el día 2 por la tarde y el scraper del MEF
 #     (con su año anterior) termina entre el 2 y el 3
 #   · a mano: Actions → «Fiscal · datos abiertos (Scraper 2.0)» → Run workflow
@@ -20,7 +21,7 @@ on:
         type: string
         default: ""
       cargar:
-        description: "Guardar el gasto en la base (reemplaza esos meses del scraper actual). Ingresos y proyectos solo se comparan"
+        description: "Guardar en la base: el gasto, y los ingresos y proyectos solo si cuadran sin diferencias con lo que ya tiene la página"
         type: boolean
         default: false
 
@@ -51,7 +52,7 @@ jobs:
         env:
           DATABASE_URL: ${{ secrets.DATABASE_URL }}
           ANIOS: ${{ inputs.anios }}
-          CARGAR: ${{ inputs.cargar && '--cargar' || '' }}
+          CARGAR: ${{ inputs.cargar && '--cargar --cargar-ingresos-proyectos' || '' }}
           DATOS_ABIERTOS_TRABAJO: ${{ runner.temp }}/datos_abiertos
         run: python FISCAL/automatizacion/datos_abiertos.py --anios "$ANIOS" --salida salida_datos_abiertos $CARGAR
 
