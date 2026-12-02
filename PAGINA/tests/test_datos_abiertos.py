@@ -204,3 +204,11 @@ def test_informe_de_ingresos_y_proyectos_detecta_diferencias(armadas, tmp_path, 
         assert not da.cuadra_con_la_pagina("inv-dev-fuente", otro, 2026, [9, 10])[0]     # septiembre no cuadra: se informa
     finally:
         db.reiniciar_motor()
+
+
+def test_archivo_del_mes():
+    from datetime import date
+    hoy = date(2026, 12, 3)
+    assert da.archivo_del_mes("Wed, 02 Dec 2026 21:15:48 GMT", hoy)
+    assert not da.archivo_del_mes("Mon, 02 Nov 2026 21:15:48 GMT", hoy)       # aún el de noviembre: no se carga
+    assert not da.archivo_del_mes("", hoy)

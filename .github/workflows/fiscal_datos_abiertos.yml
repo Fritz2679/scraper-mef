@@ -25,6 +25,10 @@ on:
         description: "Guardar en la base el gasto, los ingresos y los proyectos (reemplazan esos meses del scraper actual)"
         type: boolean
         default: false
+      forzar:
+        description: "Con «cargar»: cargar aunque el MEF aún no haya actualizado este mes su archivo (pisa lo raspado)"
+        type: boolean
+        default: false
 
 concurrency:
   group: fiscal-datos-abiertos
@@ -53,7 +57,7 @@ jobs:
         env:
           DATABASE_URL: ${{ secrets.DATABASE_URL }}
           ANIOS: ${{ inputs.anios }}
-          CARGAR: ${{ (github.event_name == 'schedule' || inputs.cargar) && '--cargar --cargar-ingresos-proyectos' || '' }}
+          CARGAR: ${{ (github.event_name == 'schedule' || inputs.cargar) && '--cargar --cargar-ingresos-proyectos' || '' }}${{ inputs.forzar && ' --forzar-carga' || '' }}
           DATOS_ABIERTOS_TRABAJO: ${{ runner.temp }}/datos_abiertos
         run: python FISCAL/automatizacion/datos_abiertos/datos_abiertos.py --anios "$ANIOS" --salida salida_datos_abiertos $CARGAR
 
