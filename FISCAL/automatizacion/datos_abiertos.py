@@ -497,8 +497,8 @@ def informe(resumenes, anios_info):
 
 
 def cuadra_con_la_pagina(base_id, df, anio, meses):
-    """Control antes de cargar ingresos y proyectos: en los meses que la página YA tiene, ¿0 diferencias?
-    -> (bool, texto). Los meses que la página aún no tiene no tienen con qué compararse (entran sin control)."""
+    """Informe de la carga de ingresos y proyectos: en los meses que la página YA tiene, ¿0 diferencias?
+    -> (bool, texto). No frena la carga: el MEF ajusta meses pasados con frecuencia."""
     deptos = deptos_de(base_id)
     pag = leer_pagina(base_id, anio, meses, deptos)
     df = df[df["_depto"].isin(deptos)]
@@ -542,7 +542,7 @@ def main():
     ap.add_argument("--sin-comparar", action="store_true", help="no lee la página (sin DATABASE_URL)")
     ap.add_argument("--cargar", action="store_true", help="guarda las tablas del gasto en la base, como una carga normal")
     ap.add_argument("--cargar-ingresos-proyectos", action="store_true",
-                    help="guarda también ingresos y proyectos, solo si en los meses que la página ya tiene no hay diferencias")
+                    help="guarda también ingresos y proyectos (reemplazan lo que había; las diferencias quedan en el informe)")
     ap.add_argument("--sin-ingresos", action="store_true", help="no arma los ingresos")
     ap.add_argument("--sin-proyectos", action="store_true", help="no arma los proyectos detrás de las variaciones")
     a = ap.parse_args()
@@ -560,12 +560,10 @@ def main():
     def cargar_si_cuadra(base_id, df, anio, meses):
         if not a.cargar_ingresos_proyectos:
             return
-        ok, texto = cuadra_con_la_pagina(base_id, df, anio, meses)
-        if ok:
-            cargados.setdefault(anio, {})[base_id] = guardar_base(base_id, df)
-            print(f"   guardado {base_id} {anio}: {cargados[anio][base_id]['filas']:,} filas ({texto})", flush=True)
-        else:
-            print(f"   NO se guardó {base_id} {anio}: {texto}", flush=True)
+        # se carga siempre (el MEF ajusta meses pasados con frecuencia); la comparación queda solo como información
+        ok, texto = cuadra_con_la_pagina(base_id, df, anio, meses) if not a.sin_comparar else (True, "sin comparar")
+        cargados.setdefault(anio, {})[base_id] = guardar_base(base_id, df)
+        print(f"   guardado {base_id} {anio}: {cargados[anio][base_id]['filas']:,} filas ({texto})", flush=True)
         controles.append((base_id, anio, ok, texto))
     lista_ing = None if (a.csv or a.sin_ingresos) else recursos(CONJUNTO_INGRESOS)
 
@@ -635,8 +633,9 @@ def main():
     if resumenes:
         texto = informe(resumenes, anios_info)
         if controles:
-            texto += "\n### Carga de ingresos y proyectos (solo si no hay diferencias)\n\n" + "\n".join(
-                f"- {'✅ cargado' if ok else '⛔ NO cargado'}: {b} {anio} ({t})" for b, anio, ok, t in controles) + "\n"
+            texto += "\n### Carga de ingresos y proyectos\n\n" + "\n".join(
+                f"- ✅ cargado: {b} {anio} ({t}{'' if ok else '; reemplazó lo anterior: ver diferencias.csv'})"
+                for b, anio, ok, t in controles) + "\n"
         print(texto)
         if os.environ.get("GITHUB_STEP_SUMMARY"):
             with open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as f:
