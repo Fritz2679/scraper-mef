@@ -485,6 +485,8 @@ def informe(resumenes, anios_info):
                  f"{info['meses'] or 'ninguno'}" + (f"; ingresos: archivo del {info['fecha_ing']}" if info.get("fecha_ing") else ""))
         if info.get("no_cargado"):
             l.append(f"  - ⛔ {info['no_cargado']}")
+        if info.get("no_cargado_ing"):
+            l.append(f"  - ⛔ {info['no_cargado_ing']}")
     l += ["", f"Diferencia: datos abiertos − página. Se cuentan las claves con más de S/ {TOLERANCIA:.0f} de diferencia (menos es redondeo).", "",
           "| Año | Tabla | Claves | Difieren | Total datos abiertos (mill. S/) | Total página (mill. S/) | Mayor diferencia (S/) |",
           "|---|---|---:|---:|---:|---:|---:|"]
@@ -576,8 +578,8 @@ def main():
     controles = []                                        # (tabla, año, cargada, motivo) de ingresos y proyectos
     vigente = {}                                          # año -> ¿su archivo mensual se actualizó este mes?
 
-    def cargar_si_cuadra(base_id, df, anio, meses):
-        if not a.cargar_ingresos_proyectos or not vigente.get(anio, True):
+    def cargar_si_cuadra(base_id, df, anio, meses, al_dia=True):
+        if not a.cargar_ingresos_proyectos or not vigente.get(anio, True) or not al_dia:
             return
         # se carga siempre (el MEF ajusta meses pasados con frecuencia); la comparación queda solo como información
         ok, texto = cuadra_con_la_pagina(base_id, df, anio, meses) if not a.sin_comparar else (True, "sin comparar")
@@ -635,7 +637,14 @@ def main():
                 csv_i.unlink()
                 ing.to_csv(salida / f"ingresos_{anio}.csv", index=False, encoding="utf-8-sig")
                 comparar_y_anotar("ingresos", ing, anio, meses)
-                cargar_si_cuadra("ingresos", ing, anio, meses)
+                # los ingresos tienen su propio archivo: si el MEF aún no lo actualizó este mes, no pisan lo que hay
+                ing_al_dia = a.forzar_carga or archivo_del_mes(fecha_i)
+                if a.cargar and a.cargar_ingresos_proyectos and not ing_al_dia:
+                    aviso_i = (f"{anio}: ingresos NO se cargaron: su archivo del MEF es del {fecha_i} "
+                               "(aún no publica la actualización de este mes); se quedan como estaban")
+                    print("   " + aviso_i, flush=True)
+                    anios_info[anio]["no_cargado_ing"] = aviso_i
+                cargar_si_cuadra("ingresos", ing, anio, meses, ing_al_dia)
             except Exception as e:                      # los ingresos no detienen al gasto
                 print(f"   ingresos {anio}: no se pudieron armar ({type(e).__name__}: {e})", flush=True)
         if a.cargar and not vigente.get(anio, True):
