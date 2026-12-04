@@ -128,11 +128,13 @@ def contraste(departamento, sector, hoy=None):
             df = db.leer(base, [departamento], ["E", "R", "M"], f"{anio}-01", f"{anio}-12")
             if not df.empty and col_cod in df.columns:
                 df = df.assign(_c=[_clave(bloque, c) for c in df[col_cod]], _v=pd.to_numeric(df[valor], errors="coerce").fillna(0),
-                               _n=df["NIVEL_GOBIERNO"].astype(str).str.extract(r"^\s*([ERM])")[0] if "NIVEL_GOBIERNO" in df.columns else "")
+                               _n=df["NIVEL_GOBIERNO"].astype(str).str.extract(r"^\s*([ERM])")[0] if "NIVEL_GOBIERNO" in df.columns else "",
+                               _m=pd.to_numeric(df["MES"].astype(str).str.extract(r"^\s*(\d+)")[0], errors="coerce").fillna(0).astype(int)
+                               if "MES" in df.columns else 0)
                 pagina = df.groupby("_c")["_v"].sum()
                 nombres = {c: _nombre(n) for c, n in zip(df["_c"], df[col_nom] if col_nom in df.columns else df[col_cod])}
             else:
-                df = pd.DataFrame(columns=["_c", "_v", "_n"])
+                df = pd.DataFrame(columns=["_c", "_v", "_n", "_m"])
                 pagina, nombres = pd.Series(dtype=float), {}
             meses = sorted({int(str(x).split(":")[0]) for x in df["MES"]}) if "MES" in df.columns and not df.empty else []
             en_curso = anio == hoy.year
@@ -140,7 +142,17 @@ def contraste(departamento, sector, hoy=None):
 
             def estado(d, t):
                 return "coincide" if abs(d) <= t else ("mes en curso" if en_curso and d < 0 else "revisar")
-            def filas(ref, pagina):
+            def por_mes(d):
+                """{código: {mes: monto en la página}}: para ver el contraste de un mes o de un tramo de meses."""
+                if d.empty:
+                    return {}
+                g = d.groupby(["_c", "_m"])["_v"].sum()
+                out = {}
+                for (c, m_), v in g.items():
+                    out.setdefault(c, {})[f"{int(m_):02d}"] = round(float(v), 2)
+                return out
+
+            def filas(ref, pagina, mens):
                 items = []
                 for c in sorted(set(ref.index) | set(pagina.index), key=lambda c: (-float(pagina.get(c, ref.get(c, 0.0))), c)):
                     m_, p_ = float(ref.get(c, 0.0)), float(pagina.get(c, 0.0))
@@ -148,19 +160,20 @@ def contraste(departamento, sector, hoy=None):
                         continue
                     nombre = nombres.get(c) or (FUNCIONES.get(int(c), "") if bloque == "Funcion" and c.isdigit() else "")
                     items.append({"codigo": c, "nombre": nombre, "mef": round(m_, 2), "pagina": round(p_, 2), "dif": round(p_ - m_, 2),
-                                  "estado": estado(p_ - m_, max(3.0, 3.0 * max(len(meses), 1)))})
+                                  "estado": estado(p_ - m_, max(3.0, 3.0 * max(len(meses), 1))), "meses": mens.get(c, {})})
                 return items
-            items = filas(ref, pagina)
+            items = filas(ref, pagina, por_mes(df))
             niveles = []
             for n, nom in NIVELES.items():                     # cada nivel con su propio control del MEF
                 rn = ra[ra["nivel"] == n]
-                pn = df[df["_n"] == n].groupby("_c")["_v"].sum() if len(df) else pd.Series(dtype=float)
+                dn = df[df["_n"] == n] if len(df) else df
+                pn = dn.groupby("_c")["_v"].sum() if len(dn) else pd.Series(dtype=float)
                 m_, p_ = float(rn["ref"].sum()), float(pn.sum())
                 if rn.empty and not p_:
                     continue
                 niveles.append({"nivel": n, "nombre": nom, "mef": round(m_, 2), "pagina": round(p_, 2), "dif": round(p_ - m_, 2),
                                 "estado": "sin control" if rn.empty else estado(p_ - m_, tol),
-                                "items": filas(rn.groupby("_c")["ref"].sum(), pn)})
+                                "items": filas(rn.groupby("_c")["ref"].sum(), pn, por_mes(dn))})
             mef, pag = float(ref.sum()), float(pagina.sum())
             salida.append({"bloque": titulo, "clave": bloque, "que": que, "descripcion": descripcion, "anio": anio,
                            "meses": f"{meses[0]:02d} a {meses[-1]:02d}" if meses else "sin datos", "mef": round(mef, 2), "pagina": round(pag, 2),
