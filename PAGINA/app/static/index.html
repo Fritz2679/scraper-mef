@@ -1520,36 +1520,77 @@
 
   // ── Contraste: lo que tiene la página contra lo publicado por el MEF (vista anual de Consulta Amigable, de los CSV de CONTROL del scraper) ──
   async function contrasteMEF(sector, r, caja) {
-    caja.innerHTML = '<div class="loading"><span class="spin"></span>Comparando con lo publicado por el MEF…</div>';
     try {
-      const x = (await api(`/v1/contraste/ejecucion?departamento=${r.cod}&sector=${sector}`)).contraste;
+      const llave = `${sector}-${r.cod}`;            // se pide una sola vez; cambiar nivel, año o meses solo vuelve a dibujar
+      if (caja._llave !== llave || !caja._x) {
+        caja.innerHTML = '<div class="loading"><span class="spin"></span>Comparando con lo publicado por el MEF…</div>';
+        caja._x = (await api(`/v1/contraste/ejecucion?departamento=${r.cod}&sector=${sector}`)).contraste;
+        caja._llave = llave;
+      }
+      const x = caja._x;
       const chip = { coincide: '<span class="chip ok">coincide</span>', "mes en curso": '<span class="chip vacio">mes en curso</span>', revisar: '<span class="chip error">revisar</span>', "sin control": '<span class="chip vacio">sin control</span>' };
       const sol = (v) => v == null ? "" : Math.round(v).toLocaleString("es-PE");
-      const bloques = [...new Set(x.map((f) => f.bloque))];
       const dif = (f) => `<td class="n ${f.estado === "revisar" ? "baja" : ""}">${f.dif > 0 ? "+" : ""}${sol(f.dif)}</td>`;
       const tabla = (que, items, tot) => `<div class="scroll"><table><tr><th>${esc(que)}</th><th class="n">Publicado por el MEF (S/)</th><th class="n">En la página (S/)</th><th class="n">Diferencia (S/)</th><th>Estado</th></tr>
           ${items.map((i) => `<tr><td>${esc(i.codigo)}${i.nombre ? ": " + esc(i.nombre) : ""}</td><td class="n">${sol(i.mef)}</td><td class="n">${sol(i.pagina)}</td>${dif(i)}<td>${chip[i.estado]}</td></tr>`).join("")}
           <tr class="total"><td>${esc(tot.titulo)}</td><td class="n">${sol(tot.mef)}</td><td class="n">${sol(tot.pagina)}</td>${dif(tot)}<td>${chip[tot.estado]}</td></tr></table></div>`;
-      // nivel elegido ("" = los tres niveles sumados); cada nivel se compara con su propio control del MEF
-      const nivel = caja.dataset.nivel || "";
+      // lo elegido: nivel ("" = los tres sumados), año ("" = todos), vista (año completo o por meses) y tramo de meses
+      const d = caja.dataset;
+      const nivel = d.nivel || "", anioSel = d.anio || "", vista = d.vista || "anual";
+      const desde = +d.desde || 1, hasta = +d.hasta || 12;
       const quien = (NIVELES_EJ.find(([k]) => k === nivel) || NIVELES_EJ[0])[1];
       const deNivel = (f) => nivel ? (f.niveles || []).find((n) => n.nivel === nivel) : { ...f, nombre: "Los tres niveles" };
-      // por año: el total del nivel elegido y, debajo, cada función, fuente o genérica
+      const mesesDe = (f) => { const m = /^(\d+) a (\d+)$/.exec(f.meses || ""); if (!m) return []; const o = []; for (let k = +m[1]; k <= +m[2]; k++) o.push(k); return o; };
+      const clave = (m) => String(m).padStart(2, "0");
+      // por meses: lo que tiene la página en cada mes del tramo (el MEF publica solo el total del año en su vista anual)
+      const tablaMeses = (que, items, ms) => {
+        const filas = items.map((i) => ({ i, v: ms.map((m) => (i.meses || {})[clave(m)] || 0) })).filter((f) => f.v.some((a) => Math.abs(a) >= 0.5));
+        const tot = ms.map((_, k) => filas.reduce((a, f) => a + f.v[k], 0));
+        const suma = (v) => v.reduce((a, b) => a + b, 0);
+        return `<div class="scroll"><table><tr><th>${esc(que)}</th>${ms.map((m) => `<th class="n">${NOMBRE_MES[m - 1]}</th>`).join("")}${ms.length > 1 ? '<th class="n">Total del tramo</th>' : ""}</tr>
+          ${filas.map((f) => `<tr><td>${esc(f.i.codigo)}${f.i.nombre ? ": " + esc(f.i.nombre) : ""}</td>${f.v.map((a) => `<td class="n">${sol(a)}</td>`).join("")}${ms.length > 1 ? `<td class="n"><b>${sol(suma(f.v))}</b></td>` : ""}</tr>`).join("")}
+          <tr class="total"><td>Total</td>${tot.map((a) => `<td class="n">${sol(a)}</td>`).join("")}${ms.length > 1 ? `<td class="n">${sol(suma(tot))}</td>` : ""}</tr></table></div>`;
+      };
       const anio = (f, abierto) => { const n = deNivel(f);
         if (!n) return `<details class="funcion"><summary><b>${f.anio}</b> <span class="chip vacio">sin datos</span> <small>no hay datos ni control del MEF de ${esc(quien.toLowerCase())} para este año</small></summary></details>`;
+        const anual = `MEF S/ ${sol(n.mef)} · página S/ ${sol(n.pagina)} · diferencia ${n.dif > 0 ? "+" : ""}${sol(n.dif)}${f.fecha ? ` · consultado ${esc(fecha(f.fecha))}` : ""}`;
+        if (vista === "meses") {
+          const ms = mesesDe(f).filter((m) => m >= desde && m <= hasta);
+          if (!ms.length) return `<details class="funcion"><summary><b>${f.anio}</b> <span class="chip vacio">sin datos</span> <small>la página no tiene meses de ${f.anio} entre ${NOMBRE_MES[desde - 1].toLowerCase()} y ${NOMBRE_MES[hasta - 1].toLowerCase()} (tiene ${esc(f.meses)})</small></summary></details>`;
+          const tramo = ms.length === 1 ? NOMBRE_MES[ms[0] - 1].toLowerCase() : `${NOMBRE_MES[ms[0] - 1].toLowerCase()} a ${NOMBRE_MES[ms[ms.length - 1] - 1].toLowerCase()}`;
+          return `<details class="funcion"${abierto ? " open" : ""}><summary><b>${f.anio}</b> · ${esc(tramo)} ${chip[n.estado]}
+            <small>año completo frente al MEF: ${anual}</small></summary>${tablaMeses(f.que, n.items, ms)}</details>`;
+        }
         return `<details class="funcion"${abierto ? " open" : ""}><summary><b>${f.anio}</b> ${chip[n.estado]}
-          <small>meses en la página: ${esc(f.meses)} · MEF S/ ${sol(n.mef)} · página S/ ${sol(n.pagina)} · diferencia ${n.dif > 0 ? "+" : ""}${sol(n.dif)}${f.fecha ? ` · consultado ${esc(fecha(f.fecha))}` : ""}</small></summary>
+          <small>meses en la página: ${esc(f.meses)} · ${anual}</small></summary>
         ${tabla(f.que, n.items, { ...n, titulo: nivel ? "Total del nivel" : "Total" })}</details>`; };
-      const segNivel = `<div class="campo">Nivel de gobierno<div class="segmento" role="group" aria-label="Nivel de gobierno">${NIVELES_EJ.map(([k, t]) => `<button type="button" data-nivel="${k}" aria-pressed="${nivel === k}">${t}</button>`).join("")}</div></div>`;
+      const anios = [...new Set(x.map((f) => f.anio))].sort((a, b) => b - a);
+      const vx = x.filter((f) => !anioSel || String(f.anio) === anioSel);
+      const bloques = [...new Set(vx.map((f) => f.bloque))];
+      const opMes = (sel) => NOMBRE_MES.map((t, k) => `<option value="${k + 1}"${k + 1 === sel ? " selected" : ""}>${t}</option>`).join("");
+      const controles = `<div class="fila controles">
+          <div class="campo">Nivel de gobierno<div class="segmento" role="group" aria-label="Nivel de gobierno">${NIVELES_EJ.map(([k, t]) => `<button type="button" data-nivel="${k}" aria-pressed="${nivel === k}">${t}</button>`).join("")}</div></div>
+          <label class="campo">Año<select data-elige="anio"><option value="">Todos</option>${anios.map((a) => `<option value="${a}"${String(a) === anioSel ? " selected" : ""}>${a}</option>`).join("")}</select></label>
+          <div class="campo">Periodo<div class="segmento" role="group" aria-label="Periodo">${[["anual", "Año completo"], ["meses", "Por meses"]].map(([k, t]) => `<button type="button" data-vista="${k}" aria-pressed="${vista === k}">${t}</button>`).join("")}</div></div>
+          ${vista === "meses" ? `<label class="campo">Desde<select data-elige="desde">${opMes(desde)}</select></label><label class="campo">Hasta<select data-elige="hasta">${opMes(hasta)}</select></label>` : ""}
+        </div>`;
       caja.innerHTML = `<p class="lead">En cada corrida, el scraper del MEF consulta también la <b>vista anual de Consulta Amigable</b> (lo que publica el MEF para todo el año) y la guarda en sus CSV de CONTROL.
           Aquí se compara con lo que la página tiene guardado para ese año, por función, fuente o genérica. Elige el <b>nivel de gobierno</b>: cada nivel se compara con su propio control del MEF; «Los tres niveles» los suma. <b>Coincide</b>: la diferencia no pasa de S/ 5 por mes (S/ 3 por mes en cada fila).
           <b>Mes en curso</b>: del año actual, el MEF ya suma lo devengado en el mes abierto, que la página trae cuando se cierra. <b>Revisar</b>: falta o sobra algo. <b>Sin control</b>: el MEF de ese nivel y año no quedó guardado en ninguna corrida.</p>
-        <div class="fila controles">${segNivel}</div><p class="nivel-visto">Viendo: <b>${esc(quien)}</b></p>
-        ${x.length ? bloques.map((b) => { const fs = x.filter((f) => f.bloque === b);
+        ${controles}<p class="nivel-visto">Viendo: <b>${esc(quien)}</b>${anioSel ? ` · ${esc(anioSel)}` : ""}${vista === "meses" ? ` · ${esc(NOMBRE_MES[desde - 1])} a ${esc(NOMBRE_MES[hasta - 1])}` : " · año completo"}</p>
+        ${vista === "meses" ? `<p class="nota"><b>Por meses</b> muestra lo que tiene la página en cada mes del tramo. La vista anual del MEF trae solo el total del año, así que el estado (coincide o revisar) sigue siendo el del año completo. Para contrastar un mes, en Consulta Amigable elige el mismo año, nivel, departamento y genérica, función o fuente, y abre el botón «Mes» (en «¿Cuándo se hizo el gasto?»): cada mes debe coincidir con su columna de aquí.</p>` : ""}
+        ${vx.length ? bloques.map((b) => { const fs = vx.filter((f) => f.bloque === b);
             return `<div class="caja"><h3>${esc(b)}</h3><p class="nota">${esc(fs[0].descripcion)}</p>${fs.map((f, i) => anio(f, i === 0)).join("")}</div>`; }).join("")
           : '<div class="vacio-caja"><b>Todavía no hay controles del MEF guardados.</b><span>Se guardan solos en la próxima corrida del scraper del MEF (sus CSV de CONTROL), o subiendo esos CSV en «Subir archivos».</span></div>'}
         <p class="nota">Si algo sale en «revisar», corrígelo en Perú → Actualización → «Scraper del MEF» con la <b>corrección dirigida</b>: elige ese año, el nivel de gobierno, el bloque y la región, y se vuelve a bajar solo eso (minutos en lugar de horas).</p>`;
-      caja.querySelectorAll("[data-nivel]").forEach((bt) => bt.addEventListener("click", () => { if (nivel !== bt.dataset.nivel) { caja.dataset.nivel = bt.dataset.nivel; contrasteMEF(sector, r, caja); } }));
+      const otra = () => contrasteMEF(sector, r, caja);
+      caja.querySelectorAll("[data-nivel]").forEach((bt) => bt.addEventListener("click", () => { if (nivel !== bt.dataset.nivel) { d.nivel = bt.dataset.nivel; otra(); } }));
+      caja.querySelectorAll("[data-vista]").forEach((bt) => bt.addEventListener("click", () => { if (vista !== bt.dataset.vista) { d.vista = bt.dataset.vista; otra(); } }));
+      caja.querySelectorAll("select[data-elige]").forEach((sl) => sl.addEventListener("change", () => {
+        const k = sl.dataset.elige; d[k] = sl.value;
+        if (k === "desde" && +d.desde > (+d.hasta || 12)) d.hasta = d.desde;            // el tramo nunca queda al revés
+        if (k === "hasta" && +d.hasta < (+d.desde || 1)) d.desde = d.hasta;
+        otra(); }));
     } catch (e) { caja.innerHTML = `<div class="err-box"><b>No se pudo comparar</b><span>${esc(e.message)}</span></div>`; }
   }
 
