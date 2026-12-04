@@ -7,6 +7,8 @@
 #     Reemplaza en la página el año en curso y el anterior (gasto, ingresos y proyectos), incluido el último mes cerrado
 #     que el scraper del MEF raspó el día 2 (si el MEF aún no lo publicó, ese mes se queda como estaba)
 #   · a mano: Actions → «Fiscal · datos abiertos (Scraper 2.0)» → Run workflow
+#   · si cargó gasto o inversión nuevos, lanza al terminar «Fiscal · procesamiento» (los Excel de «Archivos» quedan
+#     iguales a la página)
 # El informe sale en el resumen de la corrida; el detalle de cada diferencia y las tablas armadas, en el artefacto
 # «datos-abiertos» (14 días). Requiere el secreto DATABASE_URL.
 name: Fiscal · datos abiertos (Scraper 2.0)
@@ -36,6 +38,7 @@ concurrency:
 
 permissions:
   contents: read
+  actions: write          # para lanzar «Fiscal · procesamiento» después de una carga
 
 jobs:
   datos-abiertos:
@@ -54,6 +57,7 @@ jobs:
         run: pip install -r PAGINA/requirements.txt duckdb==1.1.3
 
       - name: Armar las tablas y compararlas con la página
+        id: armar
         env:
           DATABASE_URL: ${{ secrets.DATABASE_URL }}
           ANIOS: ${{ inputs.anios }}
@@ -69,3 +73,9 @@ jobs:
           path: salida_datos_abiertos/
           retention-days: 14
           if-no-files-found: ignore
+
+      - name: Rearmar los Excel de «Archivos» (Fiscal · procesamiento)
+        if: steps.armar.outputs.cargo_gasto == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh api -X POST "repos/${{ github.repository }}/actions/workflows/fiscal_procesamiento.yml/dispatches" -f ref=main

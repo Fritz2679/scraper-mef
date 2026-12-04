@@ -2,6 +2,7 @@
 # Excel en la página (FISCAL/automatizacion/procesamiento/procesamiento_servidor.py): Fiscal-<Depto>_AUTO.xlsx de Loreto, San Martín y
 # Ucayali y «Principales variaciones AAAA-MM.xlsx». Se descargan en Ejecución del presupuesto → Archivos.
 #   · solo, al terminar el scraper del MEF (con éxito)
+#   · solo, al terminar «Fiscal · datos abiertos» si cargó gasto o inversión nuevos
 #   · a mano: Actions → «Fiscal · procesamiento» → Run workflow, o el botón de la pestaña «Archivos»
 # Requiere el secreto DATABASE_URL. No consulta al MEF: tarda un par de minutos.
 name: Fiscal · procesamiento
