@@ -154,7 +154,8 @@ def contraste(departamento, sector, hoy=None):
 
             def filas(ref, pagina, mens):
                 items = []
-                for c in sorted(set(ref.index) | set(pagina.index), key=lambda c: (-float(pagina.get(c, ref.get(c, 0.0))), c)):
+                # en orden de código, como la Consulta Amigable: función 03 arriba y 25 abajo; genérica 5-21 antes que 6-26
+                for c in sorted(set(ref.index) | set(pagina.index), key=lambda c: ([int(n) for n in re.findall(r"\d+", c)], c)):
                     m_, p_ = float(ref.get(c, 0.0)), float(pagina.get(c, 0.0))
                     if not m_ and not p_:
                         continue
