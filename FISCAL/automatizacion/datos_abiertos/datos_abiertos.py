@@ -682,6 +682,11 @@ def main():
                            {"bases": {f"{b} {anio}": v for anio, r in cargados.items() for b, v in r.items()},
                             "avisos": [f"{anio}: {anios_info[anio]['meses']} (archivo del MEF del {anios_info[anio]['fecha']})"
                                        for anio in cargados]})
+    # para el workflow: si entró gasto o inversión nuevos, se rearman los Excel de «Archivos» (Fiscal · procesamiento)
+    if os.environ.get("GITHUB_OUTPUT"):
+        nuevo = any(b in BASES_DA for r in cargados.values() for b in r)
+        with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as f:
+            f.write(f"cargo_gasto={'true' if nuevo else 'false'}\n")
 
 
 if __name__ == "__main__":
