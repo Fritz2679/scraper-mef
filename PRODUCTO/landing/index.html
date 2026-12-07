@@ -1,0 +1,106 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Monitor de inversión pública · Amazonía</title>
+<meta name="description" content="Informe semanal de ejecución de la inversión pública en Loreto, San Martín y Ucayali, con datos del MEF contrastados.">
+<style>
+  :root { --tinta:#14231b; --suave:#4b5f54; --verde:#1d6b45; --fondo:#f6f8f5; --linea:#dbe3dd; }
+  * { box-sizing: border-box; }
+  body { margin:0; font:16px/1.6 system-ui, -apple-system, "Segoe UI", sans-serif; color:var(--tinta); background:var(--fondo); }
+  .caja { max-width:880px; margin:0 auto; padding:0 20px; }
+  header { padding:56px 0 40px; }
+  .marca { font-weight:700; letter-spacing:.02em; color:var(--verde); }
+  h1 { font-size:clamp(28px,5vw,44px); line-height:1.15; margin:12px 0 16px; }
+  .sub { font-size:19px; color:var(--suave); max-width:640px; }
+  .boton { display:inline-block; background:var(--verde); color:#fff; padding:13px 22px; border-radius:8px; text-decoration:none; font-weight:600; margin-top:22px; }
+  .boton:hover { background:#17563a; }
+  section { padding:34px 0; border-top:1px solid var(--linea); }
+  h2 { font-size:24px; margin:0 0 14px; }
+  .rejilla { display:grid; grid-template-columns:repeat(auto-fit,minmax(240px,1fr)); gap:16px; }
+  .tarjeta { background:#fff; border:1px solid var(--linea); border-radius:10px; padding:18px; }
+  .tarjeta h3 { margin:0 0 6px; font-size:17px; }
+  .tarjeta p { margin:0; color:var(--suave); font-size:15px; }
+  ul { padding-left:20px; } li { margin:6px 0; }
+  .precio { font-size:28px; font-weight:700; }
+  .precio small { font-size:14px; font-weight:400; color:var(--suave); }
+  form { display:grid; gap:12px; max-width:520px; }
+  label { font-size:14px; color:var(--suave); display:grid; gap:4px; }
+  input, select, textarea { font:inherit; padding:10px 12px; border:1px solid var(--linea); border-radius:8px; background:#fff; }
+  button { font:inherit; font-weight:600; border:0; cursor:pointer; background:var(--verde); color:#fff; padding:13px; border-radius:8px; }
+  footer { padding:28px 0 48px; font-size:13px; color:var(--suave); border-top:1px solid var(--linea); }
+</style>
+</head>
+<body>
+<div class="caja">
+
+<header>
+  <div class="marca">[NOMBRE DEL PRODUCTO]</div>
+  <h1>Sepa qué entidades de la Amazonía aún no ejecutan su inversión pública.</h1>
+  <p class="sub">Un informe semanal con el presupuesto, el gasto y el avance de gobiernos regionales y municipalidades de Loreto, San Martín y Ucayali. Datos del MEF, contrastados automáticamente contra la fuente oficial.</p>
+  <a class="boton" href="#piloto">Probarlo gratis 4 semanas</a>
+</header>
+
+<section>
+  <h2>Qué recibe cada semana</h2>
+  <div class="rejilla">
+    <div class="tarjeta"><h3>Ejecución de la inversión</h3><p>Presupuesto (PIM), devengado y avance por función y por nivel de gobierno.</p></div>
+    <div class="tarjeta"><h3>Variaciones</h3><p>Qué entidades y funciones aceleraron o frenaron frente al mes y al año anterior, en soles corrientes y reales.</p></div>
+    <div class="tarjeta"><h3>Proyectos principales</h3><p>Los proyectos detrás de los mayores cambios de ejecución.</p></div>
+    <div class="tarjeta"><h3>Excel listo para usar</h3><p>Cuadros ordenados y con fuente, sin descargar ni limpiar nada.</p></div>
+  </div>
+</section>
+
+<section>
+  <h2>Para quién es</h2>
+  <ul>
+    <li>Proveedores y constructoras que venden al Estado y quieren saber dónde hay presupuesto sin ejecutar.</li>
+    <li>Consultoras y estudios que preparan diagnósticos o planes regionales.</li>
+    <li>Periodistas y organizaciones de vigilancia ciudadana.</li>
+    <li>Equipos de gobiernos regionales y locales que se comparan con sus pares.</li>
+  </ul>
+</section>
+
+<section>
+  <h2>Por qué confiar en las cifras</h2>
+  <ul>
+    <li>Fuente: Consulta Amigable y datos abiertos del MEF (información pública).</li>
+    <li>Cada carga se contrasta contra la página oficial; si algo no cuadra, se corrige o se informa.</li>
+    <li>Se actualiza sola cuando el MEF publica.</li>
+  </ul>
+  <p style="font-size:14px;color:var(--suave)">Este servicio es independiente y no está afiliado ni respaldado por ninguna institución del Estado.</p>
+</section>
+
+<section>
+  <h2>Planes</h2>
+  <div class="rejilla">
+    <div class="tarjeta"><h3>Piloto</h3><div class="precio">Gratis <small>4 semanas</small></div><p>A cambio de su opinión sobre el informe.</p></div>
+    <div class="tarjeta"><h3>Departamento</h3><div class="precio">[25] USD <small>/ mes</small></div><p>Informe semanal de un departamento.</p></div>
+    <div class="tarjeta"><h3>Regional</h3><div class="precio">[60] USD <small>/ mes</small></div><p>Tres departamentos y ranking de municipalidades.</p></div>
+  </div>
+  <p style="font-size:14px;color:var(--suave)">¿Necesita un reporte puntual de una entidad o una función? Escríbanos.</p>
+</section>
+
+<section id="piloto">
+  <h2>Pida el piloto</h2>
+  <!-- Reemplazar la acción por el servicio de formularios que se use (Formspree, Google Forms, etc.) -->
+  <form action="[URL_DEL_FORMULARIO]" method="post">
+    <label>Nombre <input name="nombre" required></label>
+    <label>Correo <input name="correo" type="email" required></label>
+    <label>Departamento de interés
+      <select name="departamento"><option>Loreto</option><option>San Martín</option><option>Ucayali</option><option>Varios</option></select>
+    </label>
+    <label>¿Qué le gustaría saber? <textarea name="mensaje" rows="3"></textarea></label>
+    <button type="submit">Quiero el piloto</button>
+  </form>
+  <p style="font-size:14px;color:var(--suave)">O escriba a <strong>[correo@dominio]</strong> · WhatsApp <strong>[+51 …]</strong></p>
+</section>
+
+<footer>
+  Datos públicos del Ministerio de Economía y Finanzas del Perú, procesados por [NOMBRE DEL PRODUCTO]. Las cifras pueden diferir de las oficiales cuando el MEF las actualiza.
+</footer>
+
+</div>
+</body>
+</html>
