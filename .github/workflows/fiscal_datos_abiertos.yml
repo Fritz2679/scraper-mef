@@ -6,6 +6,7 @@
 #   · cada mes, los días 3 y 4 a las 06:40 de Lima, CON CARGA: el MEF publica el archivo mensual el día 2 por la tarde.
 #     Reemplaza en la página el año en curso y el anterior (gasto, ingresos y proyectos), incluido el último mes cerrado
 #     que el scraper del MEF raspó el día 2 (si el MEF aún no lo publicó, ese mes se queda como estaba)
+#   · cada lunes, si el MEF publicó tarde un archivo mensual: la lanza «Fiscal · datos abiertos · revisión semanal»
 #   · a mano: Actions → «Fiscal · datos abiertos (Scraper 2.0)» → Run workflow
 #   · si cargó gasto o inversión nuevos, lanza al terminar «Fiscal · procesamiento» (los Excel de «Archivos» quedan
 #     iguales a la página)
