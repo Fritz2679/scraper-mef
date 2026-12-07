@@ -1,0 +1,25 @@
+# Despliegue del API en Render (opcional: el Dockerfile sirve para cualquier hosting).
+# La base de datos es Postgres (p. ej. Neon): su cadena de conexión se pega en DATABASE_URL al crear el servicio.
+services:
+  - type: web
+    name: monitor-fiscal
+    runtime: docker
+    plan: starter
+    region: virginia
+    healthCheckPath: /salud
+    buildFilter:
+      paths:
+        - app/**
+        - requirements.txt
+        - Dockerfile
+    envVars:
+      - key: DATABASE_URL
+        sync: false
+      - key: APP_USUARIO
+        value: monitor
+      - key: APP_CLAVE
+        generateValue: true
+      - key: GITHUB_REPO
+        sync: false            # dueno/monitor-fiscal
+      - key: GITHUB_ACCIONES_TOKEN
+        sync: false

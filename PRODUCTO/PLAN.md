@@ -73,15 +73,11 @@ No gastar en cursos, mentores ni herramientas de pago hasta tener un cliente.
 
 > Hola [nombre], soy [tu nombre]. Armé un informe semanal que muestra qué entidades de [departamento] tienen presupuesto de inversión sin ejecutar y en qué funciones, con datos del MEF contrastados. Te dejo una muestra: [enlace]. ¿Te sirve para [su caso: identificar entidades que van a contratar / preparar diagnósticos]? Busco 3 personas para probarlo gratis 4 semanas.
 
-## 7. Orden técnico del repositorio nuevo
+## 7. Repositorio desacoplado
 
-Pasos para desacoplar el módulo fiscal (a hacer en un repositorio separado):
-
-1. Copiar `PAGINA/app/fiscal/`, `db.py`, `carga.py`, `catalogo.py` y `FISCAL/automatizacion/` y sus pruebas.
-2. Quitar de `static/` los recursos con marca BCRP (`logo_bcrp.*`, `bcrp.js`, `bcrp_excel.py`) y las referencias en `main.py`.
-3. Cambiar `REPO` (`mef.py`) y `render.yaml` al repositorio y la base nuevos.
-4. Añadir un script que genere el informe semanal y lo envíe (correo o Telegram).
-5. Mantener las pruebas (pytest) y los workflows de control de calidad.
+Ya está armado en `PRODUCTO/monitor-fiscal/` (solo el módulo fiscal, sin marca BCRP, 70 pruebas pasando). Para publicarlo como
+repositorio propio, copia esa carpeta a un repositorio nuevo; el `README.md` de la carpeta lista lo que falta antes de vender
+(nombre, licencia, prueba real contra el MEF, interfaz para clientes).
 
 ## 8. Reglas
 

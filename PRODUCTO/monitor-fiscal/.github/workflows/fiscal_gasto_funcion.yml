@@ -1,0 +1,59 @@
+# Gasto por función de un departamento para estudios: PIM y devengado (todas las genéricas) por año, nivel de gobierno,
+# función y genérica, desde la vista anual de Consulta Amigable. No carga en la base: deja un CSV como artefacto.
+name: Fiscal · gasto por función (estudios)
+run-name: "Gasto por función · ${{ inputs.departamento }} · ${{ inputs.desde }}-${{ inputs.hasta }} · ${{ inputs.genericas }}"
+
+on:
+  workflow_dispatch:
+    inputs:
+      departamento:
+        description: "Código del departamento (16 Loreto)"
+        default: "16"
+      desde:
+        description: "Primer año"
+        default: "2016"
+      hasta:
+        description: "Último año"
+        default: "2025"
+      genericas:
+        description: "Desglose por genérica"
+        type: choice
+        options: [todas, sectores, ninguna]
+        default: sectores
+
+permissions:
+  contents: write   # guarda el CSV en la rama «estudios-datos» (los artefactos no se pueden bajar desde todas partes)
+
+jobs:
+  raspar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+          cache-dependency-path: requirements.txt
+      - run: pip install -r requirements.txt beautifulsoup4==4.12.3
+      - name: Raspar el MEF
+        env:
+          FISCAL_TRABAJO: ${{ runner.temp }}/fiscal
+          PYTHONUNBUFFERED: "1"
+        run: python FISCAL/automatizacion/consulta_amigable/gasto_funcion.py --departamento "${{ inputs.departamento }}" --desde "${{ inputs.desde }}" --hasta "${{ inputs.hasta }}" --genericas "${{ inputs.genericas }}"
+      - name: Guardar el CSV en la rama estudios-datos
+        env:
+          TRABAJO: ${{ runner.temp }}/fiscal
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          if git fetch -q origin estudios-datos; then git checkout -q -B estudios-datos FETCH_HEAD; else git checkout -q --orphan estudios-datos; git rm -rq --cached . ; fi
+          mkdir -p gasto_funcion && cp "$TRABAJO"/*.csv gasto_funcion/
+          git add gasto_funcion && git commit -qm "Gasto por función ${{ inputs.departamento }} ${{ inputs.desde }}-${{ inputs.hasta }} (${{ inputs.genericas }})" && git push -q origin estudios-datos
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: gasto-funcion-${{ inputs.departamento }}-${{ inputs.genericas }}
+          path: ${{ runner.temp }}/fiscal/*.csv
+          retention-days: 30
+          if-no-files-found: ignore

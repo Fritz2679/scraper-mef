@@ -1,0 +1,84 @@
+# Revisión semanal del Portal de Datos Abiertos del MEF. La carga automática (fiscal_datos_abiertos.yml) solo corre los
+# días 3 y 4; si el MEF publica más tarde algún archivo mensual (gasto o ingresos del año en curso o del anterior), esta
+# revisión lo detecta y lanza «Fiscal · datos abiertos (Scraper 2.0)» con carga (que a su vez rearma los Excel).
+#   · cada lunes a las 07:17 de Lima
+#   · a mano: Actions → «Fiscal · datos abiertos · revisión semanal» → Run workflow
+# Lanza la carga solo si hay un archivo mensual publicado este mes y posterior a la última carga que terminó bien;
+# si no hay nada nuevo, no hace nada.
+name: Fiscal · datos abiertos · revisión semanal
+
+on:
+  schedule:
+    - cron: "17 12 * * 1"           # lunes, 12:17 UTC = 07:17 en Lima
+  workflow_dispatch:
+
+concurrency:
+  group: fiscal-datos-abiertos-vigilancia
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+  actions: write          # para lanzar la carga
+
+jobs:
+  revisar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: ¿Publicó el MEF un archivo mensual nuevo?
+        id: revisar
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+        shell: python
+        run: |
+          import json, os, subprocess, urllib.request
+          from datetime import date, datetime, timezone
+          from email.utils import parsedate_to_datetime
+
+          DETALLE = "https://datosabiertos.mef.gob.pe/Rest/PortalWebDatasetDetalle/v1.0/getDatasetDetalle"
+          CONJUNTOS = {"presupuesto-y-ejecucion-de-gasto-devengado-mensual": "Gasto-Devengado",
+                       "presupuesto-y-ejecucion-de-ingreso-recaudado-mensual": "Ingreso-Recaudado"}
+
+          # Última carga que terminó bien (manual o programada)
+          corridas = json.loads(subprocess.check_output(
+              ["gh", "api", f"repos/{os.environ['REPO']}/actions/workflows/fiscal_datos_abiertos.yml/runs?status=success&per_page=30"]))
+          inicios = [c["run_started_at"] for c in corridas["workflow_runs"] if "CARGA" in (c.get("display_title") or "")]
+          ultima = max(datetime.fromisoformat(i.replace("Z", "+00:00")) for i in inicios) if inicios else datetime(2000, 1, 1, tzinfo=timezone.utc)
+          print(f"Última carga que terminó bien: {ultima:%Y-%m-%d %H:%M} UTC")
+
+          hoy = date.today()
+          inicio_mes = datetime(hoy.year, hoy.month, 1, tzinfo=timezone.utc)
+          anios = {hoy.year, hoy.year - 1}
+          nuevos, lineas = [], []
+          for conjunto, prefijo in CONJUNTOS.items():
+              pedido = urllib.request.Request(DETALLE, data=json.dumps({"dataset": conjunto}).encode(),
+                                              headers={"Content-Type": "application/json"})
+              with urllib.request.urlopen(pedido, timeout=60) as r:
+                  recursos = json.load(r).get("resources", [])
+              for x in recursos:
+                  titulo = x["resource_title"]
+                  if not any(titulo == f"{a}-{prefijo}-Mensual.csv" for a in anios):
+                      continue
+                  url = x.get("resource_download_url_zip") or x["resource_url"]
+                  with urllib.request.urlopen(urllib.request.Request(url, method="HEAD"), timeout=60) as r:
+                      fecha = parsedate_to_datetime(r.headers["Last-Modified"])
+                  nuevo = fecha >= inicio_mes and fecha > ultima
+                  lineas.append(f"| {titulo} | {fecha:%Y-%m-%d %H:%M} UTC | {'🆕 nuevo' if nuevo else 'ya cargado o sin actualizar'} |")
+                  if nuevo:
+                      nuevos.append(titulo)
+
+          resumen = ["### Archivos mensuales del MEF", f"Última carga que terminó bien: {ultima:%Y-%m-%d %H:%M} UTC", "",
+                     "| Archivo | Actualizado | Estado |", "|---|---|---|", *lineas, "",
+                     f"**Se lanza la carga** por: {', '.join(nuevos)}" if nuevos else "Nada nuevo: no se lanza la carga."]
+          print("\n".join(resumen))
+          with open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as f:
+              f.write("\n".join(resumen) + "\n")
+          with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as f:
+              f.write(f"nuevo={'true' if nuevos else 'false'}\n")
+
+      - name: Lanzar la carga (Fiscal · datos abiertos)
+        if: steps.revisar.outputs.nuevo == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh api -X POST "repos/${{ github.repository }}/actions/workflows/fiscal_datos_abiertos.yml/dispatches" -f ref=main -f "inputs[cargar]=true"
