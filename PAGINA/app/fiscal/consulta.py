@@ -57,11 +57,97 @@ def _departamento(t):
     return None
 
 
+# ── errores de escritura ──
+# palabras que el asistente conoce: si una palabra de la pregunta no está aquí pero se parece mucho a una de ellas
+# («inverison», «lorto», «regioal», «octubr»), se toma la conocida y la respuesta avisa qué se corrigió
+_COMUNES = {"de", "del", "la", "las", "los", "el", "en", "y", "o", "a", "al", "que", "cuanto", "cuanta", "cuantos", "como", "cual",
+            "cuales", "fue", "es", "son", "era", "esta", "este", "ese", "esa", "por", "para", "con", "sin", "sobre", "segun", "entre",
+            "desde", "hasta", "mes", "meses", "ano", "anos", "ultimo", "ultima", "ultimos", "dame", "quiero", "saber", "muestrame",
+            "mostrar", "ver", "total", "monto", "montos", "soles", "millones", "hola", "gracias", "ayuda", "dato", "datos", "hay",
+            "tiene", "tuvo", "cuando", "donde", "porque", "mas", "menos", "mayor", "menor", "igual", "mismo", "periodo", "anterior",
+            "pasado", "actual", "ahora", "region", "departamento", "sector", "publica", "publico", "presupuesto", "devengado",
+            "ejecucion", "ejecutado", "gastado", "invertido", "comparado", "comparada", "contra", "versus", "frente", "respecto",
+            "gobierno", "gobiernos", "principales", "variaciones", "variacion", "aumentos", "caidas", "acumulado", "acumulada",
+            "avance", "ritmo", "inversion", "inversiones", "gasto", "gastos", "corriente", "obras", "proyectos", "funcion", "generica",
+            "nacional", "regional", "regionales", "local", "locales", "municipal", "municipales", "municipalidad", "municipalidades",
+            "ministerios", "alcaldias", "mensual", "buenas", "buenos", "dias", "tardes", "noches", "puedes", "hacer", "funciona",
+            "subio", "bajo", "cayo", "explica", "mayores"}
+_CONOCIDAS = (_COMUNES | {w for w in _MES_PALABRA if len(w) >= 4} | set(_SINONIMOS) | set(_SINONIMOS.values()) | _VOCABULARIO
+              | {w for n in DEPARTAMENTOS.values() for w in re.findall(r"[a-z]+", _norm(n)) if len(w) >= 4})
+
+
+def _distancia(a, b, tope):
+    """Distancia de Damerau-Levenshtein (cambios, letras de más o de menos y letras vecinas cambiadas de lugar);
+    deja de calcular cuando ya pasa el tope."""
+    if abs(len(a) - len(b)) > tope:
+        return tope + 1
+    previa, actual = None, list(range(len(b) + 1))
+    for i in range(1, len(a) + 1):
+        antes, previa, actual = previa, actual, [i] + [0] * len(b)
+        for j in range(1, len(b) + 1):
+            actual[j] = min(previa[j] + 1, actual[j - 1] + 1, previa[j - 1] + (a[i - 1] != b[j - 1]))
+            if i > 1 and j > 1 and a[i - 1] == b[j - 2] and a[i - 2] == b[j - 1]:
+                actual[j] = min(actual[j], antes[j - 2] + 1)
+        if min(actual) > tope:
+            return tope + 1
+    return actual[-1]
+
+
+def corregir(texto):
+    """(texto normalizado y corregido, [(lo escrito, lo que se entendió)]). Solo palabras de 4 letras o más que no se
+    conocen; hasta 1 error en palabras de 4 o 5 letras y hasta 2 en las más largas. Si dos palabras conocidas quedan igual
+    de cerca, no se corrige. La primera letra debe coincidir (o las dos primeras, cambiadas de lugar)."""
+    t = _norm(texto).replace("–", "-")
+    cambios = []
+
+    def arreglar(m):
+        w = m.group(0)
+        if len(w) < 4 or w.isdigit() or w in _CONOCIDAS:
+            return w
+        tope = 1 if len(w) <= 5 else 2
+        # casi siempre se acierta la primera letra: se exige (o las dos primeras cambiadas de lugar), para no leer «clima» como «lima»
+        cerca = [(d, c) for c in _CONOCIDAS if (c[0] == w[0] or c[:2] == w[1::-1]) and (d := _distancia(w, c, tope)) <= tope]
+        if not cerca:
+            return w
+        mejor = min(d for d, _ in cerca)
+        opciones = sorted({c for d, c in cerca if d == mejor})
+        if len(opciones) != 1:
+            return w
+        cambios.append((w, opciones[0]))
+        return opciones[0]
+
+    return re.sub(r"[a-z0-9ñ]+", arreglar, t), cambios
+
+
+_SALUDO = r"^\s*(hola|buen[oa]s( dias| tardes| noches)?|saludos|hey)\b"
+_GRACIAS = r"\b(gracias|muchas gracias|genial|perfecto|ok|listo)\b"
+_AYUDA = r"\b(ayuda|que puedes hacer|como funciona|como te uso|que sabes|instrucciones|\?)\s*$"
+
+
+def charla(texto):
+    """Respuesta a un saludo, un agradecimiento o un pedido de ayuda (sin cifras), o None."""
+    t = _norm(texto)
+    if re.fullmatch(r"\s*(gracias|muchas gracias|genial|perfecto|ok|listo)[\s!.]*", t):
+        return "Con gusto. Si quieres otra cifra, escríbela: por ejemplo, el mismo dato para otro mes o nivel de gobierno."
+    if re.match(_SALUDO, t) and len(_palabras(t)) <= 3:
+        return "¡Hola! Pregúntame por la inversión pública o el gasto corriente: región, mes y año, nivel de gobierno o función."
+    if re.fullmatch(r"\s*(ayuda|que puedes hacer|como funciona|como te uso|que sabes( hacer)?|instrucciones)[\s?!.]*", t):
+        return AYUDA
+    return None
+
+
+AYUDA = ("Puedo responder con las cifras del MEF que tiene la página: inversión pública o gasto corriente no financiero; "
+         "un mes o el acumulado del año, comparado con otro año; por nivel de gobierno (nacional, regional o local); "
+         "por función (transporte, educación, salud…) o genérica (personal, bienes y servicios…); el avance del PIM y las "
+         "principales variaciones. Si no dices la región o el mes, uso los de la página y el último mes con datos.")
+
+
 def entender(texto, departamento=None, sector=None):
     """Lo que pide la pregunta. departamento y sector: los de la página abierta (se usan si la pregunta no los dice)."""
-    t = _norm(texto).replace("–", "-")
-    q = {"texto": (texto or "").strip(), "departamento": _departamento(t) or departamento, "sector": None, "mes": None,
-         "anio": None, "comparar": None, "nivel": None, "item": None, "tema": None, "vista": None}
+    t, cambios = corregir(texto)
+    depto = _departamento(t)
+    q = {"texto": (texto or "").strip(), "departamento": depto or departamento, "sector": None, "mes": None,
+         "anio": None, "comparar": None, "nivel": None, "item": None, "tema": None, "vista": None, "correcciones": cambios}
     inv, gas = re.search(_INVERSION, t), re.search(_GASTO, t)
     q["sector"] = "inversion" if inv and not gas else "gasto" if gas and not inv else sector if not inv else "inversion"
     for k, regla in _NIVEL_REGLAS:
@@ -95,6 +181,9 @@ def entender(texto, departamento=None, sector=None):
         q["vista"] = "mes"
     vistas = [_SINONIMOS.get(w, w) for w in _palabras(t)]
     q["item"] = [w for w in vistas if any(w == v or (len(w) >= 5 and v.startswith(w)) or w.startswith(v) for v in _VOCABULARIO)] or None
+    # ¿la pregunta dijo algo que se pueda usar? (si no, se responde con la ayuda en lugar de un total por defecto)
+    q["reconocido"] = bool(depto or inv or gas or q["nivel"] or q["mes"] or q["anio"] or q["comparar"] or q["tema"] or q["item"]
+                           or q["vista"] or re.search(r"\b(total|cuanto|como va|ultimo mes|resumen)\b", t))
     return q
 
 

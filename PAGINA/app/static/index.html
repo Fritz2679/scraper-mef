@@ -93,9 +93,9 @@
       lead: "Importaciones por la aduana de Iquitos según uso o destino económico (FOB): Cuadro N° 16 y anexo. En «Base mensual» se clasifica la base del mes (CUODE) y arma el ESTAD; «Resumen Import» trae los datos destacados y el borrador de la síntesis.",
       cuadros: "importaciones", extra: ["Resumen Import", "Base mensual"] },
     gasto: { t: "Gasto corriente no financiero", fuente: "MEF, Consulta Amigable", entra: "Scraper del MEF el día 2 de cada mes, o con el botón", bases: () => GASTO, actualizar: "mef",
-      lead: "Gasto corriente no financiero por nivel de gobierno y genérica, mes y acumulado, con variación real y comparación entre años.", cuadros: "ejecucion", extra: ["Consultar", "ESTAD", "Contraste", "Archivos"] },
+      lead: "Gasto corriente no financiero por nivel de gobierno y genérica, mes y acumulado, con variación real y comparación entre años.", cuadros: "ejecucion", extra: ["ESTAD", "Contraste", "Archivos"] },
     inversion: { t: "Inversión pública", fuente: "MEF, Consulta Amigable", entra: "Scraper del MEF el día 2 de cada mes, o con el botón", bases: () => INV, actualizar: "mef",
-      lead: "Inversión pública por nivel de gobierno y función, avance del PIM, principales variaciones y los proyectos que las explican.", cuadros: "ejecucion", extra: ["Consultar", "Principales variaciones", "Proyectos", "ESTAD", "Contraste", "Archivos"] },
+      lead: "Inversión pública por nivel de gobierno y función, avance del PIM, principales variaciones y los proyectos que las explican.", cuadros: "ejecucion", extra: ["Principales variaciones", "Proyectos", "ESTAD", "Contraste", "Archivos"] },
     drae: { t: "Gráficos DRAE", fuente: "Las SERIES del departamento (Excel con los gráficos)", entra: "Subiendo las SERIES en «Actualizar»", estado: "ok", cuadros: "drae", actualizar: "series",
       lead: "Los gráficos de las SERIES del departamento (los del DRAE), con sus datos y la paleta del Seminario de Periodistas: listos para copiar o descargar en SVG o PNG." },
     hidrologia: { t: "Hidrología", fuente: "SENAMHI, Monitoreo Hidrológico (nivel y caudal de los ríos)", entra: "Recolector en el navegador (SENAMHI no responde a servidores) y subir el archivo en «Actualizar»", cuadros: "hidrologia",
@@ -1519,46 +1519,78 @@
   }
 
   // ── Contraste: lo que tiene la página contra lo publicado por el MEF (vista anual de Consulta Amigable, de los CSV de CONTROL del scraper) ──
-  // ── Consultar en palabras (sin IA): la página lee la pregunta con reglas fijas y responde con las cifras de «Cuadros» ──
-  const consultas = {};           // lo último preguntado en cada región y sector (se conserva al cambiar de pestaña)
-  async function consultaFiscal(sector, r, caja) {
-    const clave = `cf-${sector}-${grupo}`, st = consultas[clave] || (consultas[clave] = { q: "", res: null });
-    const ejemplos = (lista) => lista.map((x) => `<button type="button" class="btn sec chico" data-ej="${esc(x)}">${esc(x)}</button>`).join(" ");
-    caja.innerHTML = `<div class="caja"><h3>Consultar en palabras · ${esc(r.nombre)}</h3>
-        <p>Escribe la pregunta como la dirías: región, gasto o inversión, mes y año, nivel de gobierno, función o genérica. La página la lee con reglas fijas (no usa inteligencia artificial) y responde con las mismas cifras de «Cuadros». Lo que no menciones se toma de esta página: ${esc(r.nombre)}, ${sector === "inversion" ? "inversión" : "gasto"} y el último mes con datos.</p>
-        <form class="fila" id="${clave}-f"><input type="text" class="consulta-q" id="${clave}-q" maxlength="300" aria-label="Pregunta" placeholder="Ej.: inversión del gobierno regional en transporte, acumulado" value="${esc(st.q)}"><button class="btn" type="submit">Consultar</button></form>
-        <div class="fila" id="${clave}-ej" style="margin-top:8px"></div></div>
-      <div id="${clave}-r"></div>`;
-    const salida = $(`${clave}-r`);
-    const pintar = (j) => {
-      $(`${clave}-ej`).innerHTML = `<span class="nota">Ejemplos:</span> ${ejemplos(j.sugerencias || [])}`;
-      caja.querySelectorAll("[data-ej]").forEach((b) => b.addEventListener("click", () => { $(`${clave}-q`).value = b.dataset.ej; preguntar(); }));
-      if (!j.respuesta) { salida.innerHTML = j.aviso ? `<div class="vacio-caja"><b>${esc(j.aviso)}</b><span>Prueba con otro mes o revisa la pregunta.</span></div>` : ""; return; }
-      const e = j.respuesta.entendido;
-      const chips = [e.departamento, e.sector, e.periodo, `vs ${e.comparar}`, e.nivel, e.detalle, e.tema].filter(Boolean).map((x) => `<span class="chip falta">${esc(x)}</span>`).join(" ");
-      const mismo = j.ir && j.ir.departamento === r.cod && j.ir.sector === sector;
-      salida.innerHTML = `<div class="caja"><p class="nota">Entendí: ${chips}</p>
-          ${j.respuesta.parrafos.map((p) => `<p>${p.map((x) => x.b ? `<b>${esc(x.t)}</b>` : esc(x.t)).join("")}</p>`).join("")}
-          <div class="fila"><button class="btn sec chico" type="button" id="${clave}-copiar">Copiar el texto</button>${mismo ? `<button class="btn sec chico" type="button" id="${clave}-ir">Ver en «Cuadros»</button>` : ""}<span class="nota" id="${clave}-msj"></span></div>
-          <p class="nota">Millones de soles corrientes; la variación real usa el IPC de Lima, como en «Cuadros». Si la pregunta se leyó mal, reescríbela con otras palabras.</p></div>`;
-      $(`${clave}-copiar`).addEventListener("click", async () => {
-        try { await navigator.clipboard.writeText(j.respuesta.parrafos.map((p) => p.map((x) => x.t).join("")).join("\n")); $(`${clave}-msj`).textContent = "Copiado ✓"; }
-        catch (err) { $(`${clave}-msj`).textContent = "Este navegador no deja copiar: selecciona el texto a mano."; }
-      });
-      if (mismo) $(`${clave}-ir`).addEventListener("click", () => {
-        Object.assign(estadoEjec(`ej-${sector}-${grupo}`), { periodo: j.ir.periodo, comparar: j.ir.comparar, nivel: j.ir.nivel });
-        pestana[grupo + id] = "Cuadros"; mostrar();
-      });
-    };
-    async function preguntar() {
-      st.q = $(`${clave}-q`).value.trim();
-      salida.innerHTML = '<div class="loading"><span class="spin"></span>Buscando la respuesta…</div>';
-      try { st.res = await api(`/v1/fiscal/consulta?${new URLSearchParams({ q: st.q, departamento: r.cod, sector })}`); pintar(st.res); }
-      catch (err) { salida.innerHTML = `<div class="err-box"><b>No se pudo responder</b><span>${esc(err.message)}</span></div>`; }
+  // ── Asistente fiscal: burbuja flotante con un chat que responde en palabras, sin IA (reglas fijas, cifras de «Cuadros») ──
+  const ASIS = { abierto: false, saludado: false, ultimo: null };
+  function asistente() {
+    const p = INVITADO && INVITADO.permisos;
+    if (p && !["lor", "smn", "uca"].some((g) => (p[g] || []).some((k) => k === "gasto" || k === "inversion")) && !(p.tres || []).includes("mef")) return;
+    const icono = '<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path fill="currentColor" d="M4 4h16a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H9l-5 4v-4H4a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2zm3 6.5a1.5 1.5 0 1 0 0 .01zm5 0a1.5 1.5 0 1 0 0 .01zm5 0a1.5 1.5 0 1 0 0 .01z"/></svg>';
+    document.body.insertAdjacentHTML("beforeend", `<button class="asis-burbuja" id="asis-abrir" type="button" aria-expanded="false" aria-controls="asis-panel">${icono}<span>Pregúntame por el presupuesto</span></button>
+      <section class="asis-panel" id="asis-panel" role="dialog" aria-label="Asistente de ejecución del presupuesto" hidden>
+        <header><span class="asis-ico">${icono}</span><div><b>Asistente del presupuesto</b><small>Cifras del MEF de la página · sin IA</small></div><button type="button" id="asis-cerrar" aria-label="Cerrar el asistente">×</button></header>
+        <div class="asis-msjs" id="asis-msjs" aria-live="polite"></div>
+        <form class="asis-form" id="asis-form"><input type="text" id="asis-q" maxlength="300" autocomplete="off" placeholder="Escribe tu pregunta…" aria-label="Tu pregunta"><button type="submit" aria-label="Enviar"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path fill="currentColor" d="M3 20.5 22 12 3 3.5v6.6l13 1.9-13 1.9z"/></svg></button></form>
+      </section>`);
+    const caja = $("asis-msjs"), regiones = ["lor", "smn", "uca"].filter((g) => REG[g] && GRUPOS[g]);
+    const deCod = (cod) => regiones.find((g) => REG[g].cod === cod);
+    // de qué región y sector hablar si la pregunta no lo dice: la página abierta; si no es de una región, la última respuesta
+    const contexto = () => ({
+      departamento: regiones.includes(grupo) ? REG[grupo].cod : (ASIS.ultimo && ASIS.ultimo.departamento) || (REG[regiones[0]] || { cod: "16" }).cod,
+      sector: ["gasto", "inversion"].includes(id) ? id : (ASIS.ultimo && ASIS.ultimo.sector) || "inversion" });
+    const bajar = () => { caja.scrollTop = caja.scrollHeight; };
+    const burbuja = (quien, html) => { caja.insertAdjacentHTML("beforeend", `<div class="asis-m ${quien}">${html}</div>`); bajar(); return caja.lastElementChild; };
+    const chips = (lista) => lista && lista.length ? `<div class="asis-sug">${lista.map((x) => `<button type="button" data-asis="${esc(x)}">${esc(x)}</button>`).join("")}</div>` : "";
+    caja.addEventListener("click", (ev) => {
+      const b = ev.target.closest("[data-asis]");
+      if (b) { preguntar(b.dataset.asis); return; }
+      const c = ev.target.closest("[data-copiar]");
+      if (c) { navigator.clipboard.writeText(c.closest(".asis-m").querySelector(".asis-texto").innerText).then(() => { c.textContent = "Copiado ✓"; }, () => { c.textContent = "Selecciónalo a mano"; }); return; }
+      const v = ev.target.closest("[data-ver]");
+      if (v) {
+        const ir = JSON.parse(v.dataset.ver), g = deCod(ir.departamento);
+        Object.assign(estadoEjec(`ej-${ir.sector}-${g}`), { periodo: ir.periodo, comparar: ir.comparar, nivel: ir.nivel });
+        pestana[g + ir.sector] = "Cuadros";
+        const h = `#${g}-${ir.sector}`;
+        if (location.hash === h) mostrar(); else location.hash = h;
+      }
+    });
+    async function saludar() {
+      ASIS.saludado = true;
+      const r = REG[deCod(contexto().departamento)];
+      let sug = [];
+      try { sug = (await api(`/v1/fiscal/consulta?${new URLSearchParams({ q: "", ...contexto() })}`)).sugerencias || []; } catch (e) { /* sin ejemplos: igual se puede preguntar */ }
+      burbuja("bot", `<div class="asis-texto"><p>¡Hola! Soy el asistente de ejecución del presupuesto del Departamento de Estudios Económicos. Respondo con las cifras del MEF que tiene la página. Leo tu pregunta con reglas fijas, sin inteligencia artificial, así que no invento datos.</p>
+        <p>Puedes preguntarme por:</p><ul><li>la <b>inversión pública</b> o el <b>gasto corriente</b> de ${regiones.map((g) => esc(REG[g].nombre)).join(", ").replace(/, ([^,]*)$/, " o $1")};</li>
+        <li>un <b>mes</b> o lo <b>acumulado</b> en el año, frente a otro año;</li><li>un <b>nivel de gobierno</b>: nacional, regional o local;</li>
+        <li>una <b>función</b> (transporte, educación, salud…) o una <b>genérica</b> (personal, bienes y servicios…);</li><li>el <b>avance del PIM</b> o las <b>principales variaciones</b>.</li></ul>
+        <p>Si no dices la región o el mes, uso ${r ? esc(r.nombre) : "la región de la página"} y el último mes con datos. Si escribes algo con errores, intento entenderlo y te digo qué corregí.</p><p>Empieza con un ejemplo o escribe tu pregunta:</p></div>${chips(sug)}`);
     }
-    $(`${clave}-f`).addEventListener("submit", (ev) => { ev.preventDefault(); preguntar(); });
-    if (st.res) pintar(st.res);
-    else { try { pintar(await api(`/v1/fiscal/consulta?${new URLSearchParams({ q: "", departamento: r.cod, sector })}`)); } catch (err) { /* sin ejemplos: igual se puede preguntar */ } }
+    async function preguntar(texto) {
+      texto = (texto || "").trim();
+      if (!texto) return;
+      burbuja("yo", esc(texto));
+      const espera = burbuja("bot", '<span class="asis-puntos"><i></i><i></i><i></i></span>');
+      try {
+        const j = await api(`/v1/fiscal/consulta?${new URLSearchParams({ q: texto, ...contexto() })}`);
+        const corr = (j.correcciones || []).length ? `<p class="asis-nota">Entendí ${j.correcciones.map((c) => `«${esc(c.entendido)}» donde escribiste «${esc(c.escrito)}»`).join(", ")}.</p>` : "";
+        if (j.respuesta) {
+          const e = j.respuesta.entendido, puedeVer = !!deCod(j.ir.departamento);
+          ASIS.ultimo = { departamento: j.ir.departamento, sector: j.ir.sector };
+          const quees = [e.departamento, e.sector, e.periodo, `vs ${e.comparar}`, e.nivel, e.detalle, e.tema].filter(Boolean).map((x) => `<span>${esc(x)}</span>`).join("");
+          espera.innerHTML = `${corr}<div class="asis-entendi">${quees}</div><div class="asis-texto">${j.respuesta.parrafos.map((p) => `<p>${p.map((x) => x.b ? `<b>${esc(x.t)}</b>` : esc(x.t)).join("")}</p>`).join("")}</div>
+            <div class="asis-acc"><button type="button" data-copiar>Copiar</button>${puedeVer ? `<button type="button" data-ver="${esc(JSON.stringify(j.ir))}">Ver en «Cuadros»</button>` : ""}</div>`;
+        } else espera.innerHTML = `${corr}<div class="asis-texto"><p>${esc(j.aviso || j.mensaje || "No encontré una respuesta.")}</p></div>${j.mensaje && !j.aviso ? chips((j.sugerencias || []).slice(0, 3)) : ""}`;
+      } catch (e) { espera.innerHTML = `<div class="asis-texto"><p>No pude responder: ${esc(e.message)}</p></div>`; }
+      bajar();
+    }
+    const abrir = (si) => {
+      ASIS.abierto = si; $("asis-panel").hidden = !si; $("asis-abrir").hidden = si; $("asis-abrir").setAttribute("aria-expanded", si);
+      if (si) { if (!ASIS.saludado) saludar(); setTimeout(() => $("asis-q").focus(), 50); } else $("asis-abrir").focus();
+    };
+    $("asis-abrir").addEventListener("click", () => abrir(true));
+    $("asis-cerrar").addEventListener("click", () => abrir(false));
+    $("asis-panel").addEventListener("keydown", (ev) => { if (ev.key === "Escape") abrir(false); });
+    $("asis-form").addEventListener("submit", (ev) => { ev.preventDefault(); const q = $("asis-q").value; $("asis-q").value = ""; preguntar(q); });
   }
 
   async function contrasteMEF(sector, r, caja) {
@@ -1972,7 +2004,6 @@
     else if (t === "Resumen Export") panel = '<div id="resumen-sunat"></div>';
     else if (t === "Resumen Import") panel = '<div id="resumen-sunat" data-flujo="impo"></div>';
     else if (t === "Contraste") panel = `<div id="contraste" data-sector="${id}"></div>`;
-    else if (t === "Consultar") panel = `<div id="consulta-fiscal" data-sector="${id}"></div>`;
     else if (t === "ESTAD" && s.cuadros === "ejecucion") panel = `<div id="estad-fiscal" data-sector="${id}"></div>`;
     else if (t === "Cuadros") panel = s.cuadros === "manufactura" ? '<div id="cuadros-manu"></div>' : s.cuadros === "empleo" ? '<div id="cuadros-empleo"></div>' : s.cuadros === "hidrocarburos" ? '<div id="cuadros-hidro"></div>'
       : `<div class="caja"><h3>Cuadros para la síntesis de ${esc(r.nombre)}</h3><p>Se generarán aquí, con el formato del informe.</p><div class="scroll"><table><tr><th>Cuadro</th><th>Estado</th></tr>${s.cuadros.map((c) => `<tr><td>${esc(c)}</td><td><span class="chip falta">pronto</span></td></tr>`).join("")}</table></div></div>`;
@@ -2229,7 +2260,6 @@
     if ($("resumen-ejec")) resumenEjecutivo(REG[grupo], $("resumen-ejec"));
     if ($("drae-graf")) graficosDRAE(REG[grupo], $("drae-graf"));
     if ($("contraste")) contrasteMEF($("contraste").dataset.sector, REG[grupo], $("contraste"));
-    if ($("consulta-fiscal")) consultaFiscal($("consulta-fiscal").dataset.sector, REG[grupo], $("consulta-fiscal"));
     if ($("estad-fiscal")) estadFiscal(REG[grupo], $("estad-fiscal"), $("estad-fiscal").dataset.sector);
     window.scrollTo(0, 0);
   }
@@ -2256,7 +2286,7 @@
     if (INVITADO) $("datos-hasta").hidden = true;
     const hoy = new Date(), tope = `${hoy.getFullYear()}-${String(hoy.getMonth() + 1).padStart(2, "0")}`;
     for (let a = 2006; a <= hoy.getFullYear(); a++) for (let m = 1; m <= 12; m++) { const ym = `${a}-${String(m).padStart(2, "0")}`; if (ym <= tope) MESES.push(ym); }
-    pintarHasta(); mostrar();
+    pintarHasta(); mostrar(); asistente();
   })();
 })();
 </script>
