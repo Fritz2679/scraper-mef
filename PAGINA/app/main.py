@@ -24,7 +24,7 @@ from sqlalchemy.exc import OperationalError
 from sqlalchemy.exc import TimeoutError as PoolLleno
 from starlette.background import BackgroundTask
 
-from . import almacen, archivos, bcrp_excel, carga, compartir, db
+from . import almacen, archivos, asistente, bcrp_excel, carga, compartir, db
 from .drae import drae
 from .empleo import empleo
 from .exportaciones import expo_cuadros, sunat_expo, sunat_impo
@@ -970,6 +970,10 @@ def consulta_fiscal(request: Request, q: str = Query("", max_length=300), depart
     """Consulta en palabras sencillas, sin IA («inversión de Loreto en octubre de 2026»): reglas fijas leen la pregunta y
     la respuesta sale de los mismos cuadros de ejecución. departamento y sector: los de la página abierta, por si la
     pregunta no los dice. Un invitado solo recibe respuestas de los sectores y regiones que se le compartieron."""
+    return _consulta_fiscal(getattr(request.state, "invitado", None), q, departamento, sector)
+
+
+def _consulta_fiscal(inv, q, departamento, sector):
     if not q.strip():
         return {"respuesta": None, "sugerencias": consulta.sugerencias(sector)}
     charla = consulta.charla(q)
@@ -980,7 +984,6 @@ def consulta_fiscal(request: Request, q: str = Query("", max_length=300), depart
         return {"respuesta": None, "mensaje": "No reconocí la pregunta. " + consulta.AYUDA, "sugerencias": consulta.sugerencias(sector)}
     d, sec = p["departamento"], p["sector"]
     corr = [{"escrito": a, "entendido": b} for a, b in p["correcciones"]]
-    inv = getattr(request.state, "invitado", None)
     if inv and not compartir.depto_ok(inv["permisos"], sec, d):
         raise HTTPException(403, "Esa consulta no está incluida en el acceso que recibiste.")
     region = _ejecucion(d, "", "")
@@ -1014,6 +1017,90 @@ def consulta_fiscal(request: Request, q: str = Query("", max_length=300), depart
     r = consulta.responder(p, c, region, v)
     return {"respuesta": r, "correcciones": corr, "ir": {"departamento": d, "sector": sec, "periodo": c["periodo"], "comparar": str(c["comparar"]), "nivel": c["nivel"] or ""},
             "sugerencias": consulta.sugerencias(sec)}
+
+
+MESES_NOMBRE = ejecucion.MESES
+_CUADRO_SECTOR = {"pesca": lambda d, per, comp: cuadro_pesca(d, per, comp, "json"),
+                  "hidro": lambda d, per, comp: cuadro_hidrocarburos(d, per, "json"),
+                  "manu": lambda d, per, comp: cuadro_manufactura(d, per, "json"),
+                  "empleo": lambda d, per, comp: cuadro_empleo(d, per, "json"),
+                  "expo": lambda d, per, comp: cuadro_exportaciones(d, per, "expo", "json"),
+                  "impo": lambda d, per, comp: cuadro_exportaciones(d, per, "impo", "json")}
+
+
+@app.get("/v1/consulta", dependencies=[Depends(acceso)])
+def consulta_sector(request: Request, q: str = Query("", max_length=300), departamento: str = Query("16", pattern=r"^\d{2}$"),
+                    sector: str = Query("", pattern="^(|pesca|hidro|manu|empleo|expo|impo|gasto|inversion)$")):
+    """El asistente de la página, sin IA: responde con los cuadros del sector que nombra la pregunta o, si no nombra
+    ninguno, del sector de la página abierta (departamento y sector). Gasto e inversión van a la consulta fiscal; el
+    resto, a `asistente`. Un invitado solo recibe respuestas de lo que se le compartió."""
+    inv = getattr(request.state, "invitado", None)
+    if not q.strip():
+        if sector in ("gasto", "inversion"):
+            return _consulta_fiscal(inv, q, departamento, sector)
+        return {"respuesta": None, "sugerencias": _sugerencias_sector(sector, departamento, inv)}
+    dicho = asistente.sector_de(q)
+    if dicho == "fiscal" or (dicho is None and sector in ("gasto", "inversion")):
+        r = _consulta_fiscal(inv, q, departamento, sector if sector in ("gasto", "inversion") else "inversion")
+        if r.get("mensaje") and r["mensaje"].startswith("No reconocí") and dicho is None:
+            r["mensaje"] = "No reconocí la pregunta. " + consulta.AYUDA
+        return r
+    charla = consulta.charla(q)
+    if charla:
+        return {"respuesta": None, "mensaje": charla if "presupuesto" not in charla and "inversión" not in charla else asistente.ayuda(sector or None),
+                "sugerencias": _sugerencias_sector(sector, departamento, inv)}
+    sec = dicho or (sector if sector in asistente.QUE else None)
+    t_norm, _ = consulta.corregir(q)
+    d = consulta._departamento(t_norm) or departamento
+    if sec is None:
+        return {"respuesta": None, "mensaje": "¿De qué sector? " + asistente.ayuda(), "sugerencias": []}
+    if inv and not compartir.depto_ok(inv["permisos"], sec, d):
+        raise HTTPException(403, "Esa consulta no está incluida en el acceso que recibiste.")
+    region = DEPARTAMENTOS[d].title().replace(" De ", " de ") if d in DEPARTAMENTOS else d
+    que = asistente.NOMBRE[sec].lower()
+    try:
+        base = _CUADRO_SECTOR[sec](d, "", "")
+    except (HTTPException, KeyError, ValueError):
+        base = {"cuadros": None}
+    c0 = base.get("cuadros")
+    if not c0:
+        return {"respuesta": None, "aviso": f"No hay datos de {que} de {region} en la página.", "sugerencias": []}
+    lista0, _ = asistente.filas(sec, c0)
+    p = asistente.entender(q, asistente.vocabulario(lista0))
+    corr = [{"escrito": a, "entendido": b} for a, b in p["correcciones"]]
+    sug = asistente.sugerencias(sec, lista0)
+    ultimo = int(c0["ultimo"].replace("-", ""))
+    c = c0
+    if p["mes"] or p["anio"]:
+        anio = p["anio"] or (ultimo // 100 if not p["mes"] or p["mes"] <= ultimo % 100 else ultimo // 100 - 1)
+        mes = p["mes"] or (12 if anio < ultimo // 100 else ultimo % 100)
+        periodo = anio * 100 + mes
+        etq = f"{MESES_NOMBRE[mes - 1]} {anio}"
+        if periodo > ultimo:
+            return {"respuesta": None, "aviso": f"No hay datos de {que} de {MESES_NOMBRE[mes - 1].lower()} {anio} para {region}. El último mes con datos es {MESES_NOMBRE[ultimo % 100 - 1].lower()} {ultimo // 100}.",
+                    "correcciones": corr, "sugerencias": sug}
+        comp = str(p["comparar"]) if sec == "pesca" and p["comparar"] and p["comparar"] < anio else ""
+        try:
+            c = _CUADRO_SECTOR[sec](d, f"{anio}-{mes:02d}", comp).get("cuadros")
+        except (HTTPException, KeyError, ValueError):
+            c = None
+        if not c:
+            return {"respuesta": None, "aviso": f"No hay datos de {que} de {etq.lower()} para {region}.", "correcciones": corr, "sugerencias": sug}
+    r = asistente.responder(p, sec, c, region)
+    if p["comparar"] and sec != "pesca":
+        r["parrafos"].append([{"t": f"Este cuadro compara siempre con el año anterior ({c['anio'] - 1}), no con {p['comparar']}."}])
+    return {"respuesta": r, "correcciones": corr, "sugerencias": sug,
+            "ir": {"departamento": d, "sector": sec, "periodo": c["periodo"], "comparar": str(c.get("comparar") or "")}}
+
+
+def _sugerencias_sector(sector, departamento, inv):
+    if sector not in asistente.QUE or (inv and not compartir.depto_ok(inv["permisos"], sector, departamento)):
+        return []
+    try:
+        c = _CUADRO_SECTOR[sector](departamento, "", "").get("cuadros")
+    except (HTTPException, KeyError, ValueError):
+        c = None
+    return asistente.sugerencias(sector, asistente.filas(sector, c)[0] if c else None)
 
 
 def _panel_muni(departamento):
