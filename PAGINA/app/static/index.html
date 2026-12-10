@@ -1584,7 +1584,7 @@
       try { sug = (await api(`/v1/consulta?${new URLSearchParams({ q: "", ...ctx })}`)).sugerencias || []; } catch (e) { /* sin ejemplos: igual se puede preguntar */ }
       const hola = primera ? "<p>¡Hola! Soy el asistente del Departamento de Estudios Económicos. Respondo con las cifras de los cuadros de la página: leo tu pregunta con reglas fijas, sin inteligencia artificial, así que no invento datos.</p>" : "";
       const nombres = regiones.map((g) => esc(REG[g].nombre)).join(", ").replace(/, ([^,]*)$/, " o $1");
-      const pie = `<p>Si no dices la región o el mes, uso ${r ? esc(r.nombre) : "la región de la página"} y el último mes con datos. Si escribes algo con errores, intento entenderlo y te digo qué corregí.</p>`;
+      const pie = `<p>Si no dices la región o el mes, uso ${r ? esc(r.nombre) : "la región de la página"} y el último mes con datos. Escribe como hablas («¿cuánto se invirtió el año pasado?», «expo del primer trimestre»): entiendo verbos en cualquier tiempo, abreviaturas y errores de tipeo, y te digo qué corregí.</p>`;
       let cuerpo;
       if (!s) cuerpo = `<p>Puedo responder por <b>pesca</b>, <b>hidrocarburos</b>, <b>manufactura</b>, <b>empleo</b>, <b>exportaciones</b>, <b>importaciones</b>, <b>inversión pública</b> y <b>gasto corriente</b> de ${nombres}. Nombra el sector en tu pregunta, o abre su sección y te muestro ejemplos.</p>${pie}`;
       else if (ASIS_SECT[s].fiscal) cuerpo = `<p>${primera ? "" : "Ahora estás en " + (s === "gasto" ? "gasto corriente" : "inversión pública") + ". "}Puedes preguntarme por:</p><ul><li>la <b>inversión pública</b> o el <b>gasto corriente</b> de ${nombres};</li>

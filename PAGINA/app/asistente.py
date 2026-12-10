@@ -8,14 +8,15 @@ Cada cuadro se pasa a una forma común (`filas`), así la redacción es una sola
 """
 import re
 
-from .fiscal.consulta import _MES_PALABRA, EN_LETRAS, _palabras, corregir, ultimos_meses
+from . import lexico
+from .fiscal.consulta import _CONOCIDAS, _MES_PALABRA, EN_LETRAS, VARIACIONES, _palabras, corregir, ultimos_meses
 from .fiscal.ejecucion import MESES, _norm
 
 # orden de búsqueda: lo más específico primero («exportaciones de petróleo» es exportaciones; «inversión en pesca» es
 # inversión; «empleo en manufactura» es empleo)
 REGLAS = [("expo", r"\b(exportaciones?|exporta(do|dos|ron|mos)?|ventas al exterior|fob)\b"),
           ("impo", r"\b(importaciones?|importa(do|dos|ron)?|compras al exterior)\b"),
-          ("fiscal", r"\b(inversion(es)?|gastos?( corriente)?|presupuesto|pim|devengado|obras|proyectos?)\b"),
+          ("fiscal", r"\b(inversion(es)?|gastos?( corriente)?|presupuesto|pim|devengado|ejecucion|obras|proyectos?)\b"),
           ("empleo", r"\b(empleos?|trabajadores|empleados|asalariados|puestos de trabajo|planilla electronica)\b"),
           ("manu", r"\b(manufactura|manufacturer[oa]s?|industrial|ivf|refinacion|fabricacion)\b"),
           ("hidro", r"\b(hidrocarburos?|petroleo|crudo|gas natural|gas|lgn|liquidos|lotes?|barriles|canon|sobrecanon)\b"),
@@ -56,7 +57,7 @@ _NO_FILA = {"de", "del", "la", "las", "los", "el", "en", "y", "o", "a", "al", "q
 
 def sector_de(texto):
     """El sector que nombra la pregunta («fiscal» para gasto o inversión) o None."""
-    t = _norm(texto)
+    t, _ = corregir(texto)
     return next((s for s, r in REGLAS if re.search(r, t)), None)
 
 
@@ -189,7 +190,7 @@ def responder(q, sector, c, region, serie=None):
     f = buscar(palabras, lista)
     no_hallado = None
     if f is None:
-        sueltas = [w for w in palabras if w not in _NO_FILA and len(w) >= 4 and not w.isdigit()]
+        sueltas = [w for w in palabras if w not in _NO_FILA and w not in _CONOCIDAS and len(w) >= 4 and not w.isdigit()]
         f = next((x for x in lista if x["total"]), lista[0])
         if sueltas and q["tema"] != "variaciones":
             no_hallado = " ".join(sueltas)
@@ -213,7 +214,7 @@ def responder(q, sector, c, region, serie=None):
     if sector == "hidro" and c.get("parcial"):
         par.append([{"t": "El último mes es parcial: la suma de la producción diaria aún no cubre el mes entero."}])
     entendido = {"departamento": region, "sector": NOMBRE[sector], "periodo": f"{MESES[m - 1]} {a}", "comparar": str(b),
-                 "detalle": None if f["total"] else f["nombre"], "tema": "Principales variaciones" if q["tema"] == "variaciones" else None}
+                 "detalle": None if f["total"] or q["tema"] == "variaciones" else f["nombre"], "tema": "Principales variaciones" if q["tema"] == "variaciones" else None}
     return {"parrafos": par, "entendido": entendido}
 
 
@@ -307,7 +308,7 @@ def _variaciones(lista, vista, per, region, sector):
     return out
 
 
-_VARIACIONES = r"\b(variaciones|que (subio|bajo|cayo|crecio)|aumentos|caidas|explica|explican|mayores|top|ranking)\b"
+_VARIACIONES = VARIACIONES
 _ACUMULADO = r"\b(acumulad[oa]|en lo que va del ano|al mes de|ene(ro)?\s*-|hasta|enero a)\b"
 
 
@@ -315,7 +316,7 @@ def entender(texto, extra=()):
     """Mes, año, comparación, acumulado o mes, tema y las palabras con que se busca la fila. extra: vocabulario de las
     filas del cuadro, para corregir errores de escritura en sus nombres."""
     t, cambios = corregir(texto, extra)
-    q = {"mes": None, "anio": None, "comparar": None, "vista": None, "tema": None, "correcciones": cambios}
+    q = {"mes": None, "anio": None, "comparar": None, "vista": None, "tema": None, "correcciones": cambios, **lexico.tiempo(t)}
     meses = [_MES_PALABRA[w] for w in _palabras(t) if w in _MES_PALABRA]
     if meses:
         q["mes"] = meses[-1]
