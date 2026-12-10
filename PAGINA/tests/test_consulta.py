@@ -43,3 +43,11 @@ def test_funcion_nivel_y_sin_datos(datos):  # noqa: F811
     r = datos.get("/v1/fiscal/consulta", params={"q": "principales variaciones acumulado"}).json()
     assert "Mayores aumentos" in _texto(r) and "Mayores caídas" in _texto(r)
     assert datos.get("/v1/fiscal/consulta").json()["sugerencias"]
+
+
+def test_invitado_solo_lo_compartido():
+    from app import compartir
+    assert compartir.permitido({"lor": ["inversion"]}, "GET", "/v1/fiscal/consulta", {"q": "x"})[0]
+    assert not compartir.permitido({"lor": ["pesca"]}, "GET", "/v1/fiscal/consulta", {"q": "x"})[0]
+    # la pregunta puede pedir otra región: el endpoint la revisa con depto_ok
+    assert compartir.depto_ok({"lor": ["inversion"]}, "inversion", "16") and not compartir.depto_ok({"lor": ["inversion"]}, "inversion", "22")
