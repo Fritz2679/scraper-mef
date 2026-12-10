@@ -71,7 +71,13 @@ _COMUNES = {"de", "del", "la", "las", "los", "el", "en", "y", "o", "a", "al", "q
             "avance", "ritmo", "inversion", "inversiones", "gasto", "gastos", "corriente", "obras", "proyectos", "funcion", "generica",
             "nacional", "regional", "regionales", "local", "locales", "municipal", "municipales", "municipalidad", "municipalidades",
             "ministerios", "alcaldias", "mensual", "buenas", "buenos", "dias", "tardes", "noches", "puedes", "hacer", "funciona",
-            "subio", "bajo", "cayo", "explica", "mayores"}
+            "subio", "bajo", "cayo", "explica", "mayores",
+            # los otros sectores del asistente (app/asistente.py)
+            "pesquera", "pesquero", "peces", "pescado", "desembarque", "ornamentales", "acuicultura", "especies", "especie",
+            "hidrocarburos", "petroleo", "crudo", "natural", "lote", "lotes", "barriles", "canon", "sobrecanon", "liquidos",
+            "manufactura", "manufacturera", "industrial", "refinacion", "primaria", "empleo", "empleos", "trabajadores",
+            "empleados", "exportaciones", "exportacion", "importaciones", "importacion", "produccion", "valor", "bruto",
+            "tradicionales", "productos", "variaciones", "crecio", "indice", "ramas", "rama"}
 _CONOCIDAS = (_COMUNES | {w for w in _MES_PALABRA if len(w) >= 4} | set(_SINONIMOS) | set(_SINONIMOS.values()) | _VOCABULARIO
               | {w for n in DEPARTAMENTOS.values() for w in re.findall(r"[a-z]+", _norm(n)) if len(w) >= 4})
 
@@ -93,20 +99,22 @@ def _distancia(a, b, tope):
     return actual[-1]
 
 
-def corregir(texto):
+def corregir(texto, extra=()):
     """(texto normalizado y corregido, [(lo escrito, lo que se entendió)]). Solo palabras de 4 letras o más que no se
     conocen; hasta 1 error en palabras de 4 o 5 letras y hasta 2 en las más largas. Si dos palabras conocidas quedan igual
-    de cerca, no se corrige. La primera letra debe coincidir (o las dos primeras, cambiadas de lugar)."""
+    de cerca, no se corrige. La primera letra debe coincidir (o las dos primeras, cambiadas de lugar). extra: más palabras
+    conocidas (las filas del cuadro de un sector)."""
+    conocidas = _CONOCIDAS | set(extra) if extra else _CONOCIDAS
     t = _norm(texto).replace("–", "-")
     cambios = []
 
     def arreglar(m):
         w = m.group(0)
-        if len(w) < 4 or w.isdigit() or w in _CONOCIDAS:
+        if len(w) < 4 or w.isdigit() or w in conocidas:
             return w
         tope = 1 if len(w) <= 5 else 2
         # casi siempre se acierta la primera letra: se exige (o las dos primeras cambiadas de lugar), para no leer «clima» como «lima»
-        cerca = [(d, c) for c in _CONOCIDAS if (c[0] == w[0] or c[:2] == w[1::-1]) and (d := _distancia(w, c, tope)) <= tope]
+        cerca = [(d, c) for c in conocidas if (c[0] == w[0] or c[:2] == w[1::-1]) and (d := _distancia(w, c, tope)) <= tope]
         if not cerca:
             return w
         mejor = min(d for d, _ in cerca)

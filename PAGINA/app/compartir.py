@@ -216,6 +216,11 @@ def permitido(perm, metodo, ruta, q, descargas=False):
         # y el endpoint revisa lo que pide la pregunta con depto_ok antes de responder
         if not (cualquier_region(perm, "gasto") or cualquier_region(perm, "inversion")):
             return no
+    elif ruta == "/v1/consulta":
+        # el asistente: basta con tener alguno de sus sectores en alguna parte; el endpoint revisa con depto_ok el
+        # sector y la región que pide cada pregunta
+        if not any(cualquier_region(perm, s_) for s_ in ("pesca", "hidro", "manu", "empleo", "expo", "impo", "gasto", "inversion")):
+            return no
     elif ruta in ("/v1/variaciones", "/v1/proyectos"):
         exigencias = [("depto", "inversion", q.get("departamento", ""))]
     elif ruta == "/v1/cuadros/pesca":
