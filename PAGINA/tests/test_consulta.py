@@ -51,3 +51,26 @@ def test_invitado_solo_lo_compartido():
     assert not compartir.permitido({"lor": ["pesca"]}, "GET", "/v1/fiscal/consulta", {"q": "x"})[0]
     # la pregunta puede pedir otra región: el endpoint la revisa con depto_ok
     assert compartir.depto_ok({"lor": ["inversion"]}, "inversion", "16") and not compartir.depto_ok({"lor": ["inversion"]}, "inversion", "22")
+
+
+def test_errores_de_escritura():
+    q = consulta.entender("inverison del gobierno regioal de lorto en octubr de 2026", "25", "gasto")
+    assert (q["departamento"], q["sector"], q["nivel"], q["mes"]) == ("16", "inversion", "R", 10)
+    assert ("inverison", "inversion") in q["correcciones"] and ("lorto", "loreto") in q["correcciones"]
+    q = consulta.entender("gasot en planilas de las municipalidaes", "16", "inversion")
+    assert (q["sector"], q["nivel"], q["item"]) == ("gasto", "M", ["personal"])
+    assert consulta.entender("prinsipales variasiones", "16", "gasto")["tema"] == "variaciones"
+    assert consulta.entender("iversion en trasnporte", "16", "gasto")["item"] == ["transporte"]
+    # no se «corrige» lo que no se parece de verdad: «clima» no es Lima
+    q = consulta.entender("qué tal el clima", "16", "gasto")
+    assert q["correcciones"] == [] and not q["reconocido"]
+
+
+def test_charla_y_preguntas_que_no_se_entienden(datos):  # noqa: F811
+    assert "Hola" in datos.get("/v1/fiscal/consulta", params={"q": "hola"}).json()["mensaje"]
+    assert "Con gusto" in datos.get("/v1/fiscal/consulta", params={"q": "gracias!"}).json()["mensaje"]
+    r = datos.get("/v1/fiscal/consulta", params={"q": "saldo de la deuda externa"}).json()
+    assert r["respuesta"] is None and r["mensaje"].startswith("No reconocí la pregunta")
+    r = datos.get("/v1/fiscal/consulta", params={"q": "inverison de lorto en junio de 2026"}).json()
+    assert r["respuesta"]["entendido"]["periodo"] == "Junio 2026"
+    assert {"escrito": "lorto", "entendido": "loreto"} in r["correcciones"]

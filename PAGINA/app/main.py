@@ -972,8 +972,14 @@ def consulta_fiscal(request: Request, q: str = Query("", max_length=300), depart
     pregunta no los dice. Un invitado solo recibe respuestas de los sectores y regiones que se le compartieron."""
     if not q.strip():
         return {"respuesta": None, "sugerencias": consulta.sugerencias(sector)}
+    charla = consulta.charla(q)
+    if charla:
+        return {"respuesta": None, "mensaje": charla, "sugerencias": consulta.sugerencias(sector)}
     p = consulta.entender(q, departamento, sector)
+    if not p["reconocido"]:
+        return {"respuesta": None, "mensaje": "No reconocí la pregunta. " + consulta.AYUDA, "sugerencias": consulta.sugerencias(sector)}
     d, sec = p["departamento"], p["sector"]
+    corr = [{"escrito": a, "entendido": b} for a, b in p["correcciones"]]
     inv = getattr(request.state, "invitado", None)
     if inv and not compartir.depto_ok(inv["permisos"], sec, d):
         raise HTTPException(403, "Esa consulta no está incluida en el acceso que recibiste.")
@@ -987,7 +993,7 @@ def consulta_fiscal(request: Request, q: str = Query("", max_length=300), depart
         pim = ejecucion.panel_pim(db.leer("inv-pim-funcion", [d], niveles, "1990-01", "2100-12"))
     if panel.empty:
         return {"respuesta": None, "aviso": f"Todavía no hay datos del MEF de {region} para {'la inversión' if sec == 'inversion' else 'el gasto'}.",
-                "sugerencias": consulta.sugerencias(sec)}
+                "correcciones": corr, "sugerencias": consulta.sugerencias(sec)}
     hay = sorted(set(panel["P"]))
     ultimo = hay[-1]
     anio = p["anio"] or (ultimo // 100 if not p["mes"] or p["mes"] <= ultimo % 100 else ultimo // 100 - 1)
@@ -997,16 +1003,16 @@ def consulta_fiscal(request: Request, q: str = Query("", max_length=300), depart
         del_anio = [x for x in hay if x // 100 == anio]
         if p["mes"] or not del_anio:
             return {"respuesta": None, "aviso": f"No hay datos de {ejecucion.etiqueta(periodo)} para {region}. El último mes con datos es {ejecucion.etiqueta(ultimo)}.",
-                    "sugerencias": consulta.sugerencias(sec)}
+                    "correcciones": corr, "sugerencias": consulta.sugerencias(sec)}
         periodo = del_anio[-1]
     comparar = p["comparar"] if p["comparar"] and p["comparar"] < periodo // 100 else None
     try:
         c = ejecucion.cuadros(sec, panel, pim, ipc.serie(), f"{periodo // 100}-{periodo % 100:02d}", str(comparar) if comparar else None, p["nivel"])
     except ValueError as e:
-        return {"respuesta": None, "aviso": str(e), "sugerencias": consulta.sugerencias(sec)}
+        return {"respuesta": None, "aviso": str(e), "correcciones": corr, "sugerencias": consulta.sugerencias(sec)}
     v = ejecucion.variaciones(panel, _panel_muni(d), c["periodo"], str(c["comparar"])) if p["tema"] == "variaciones" else None
     r = consulta.responder(p, c, region, v)
-    return {"respuesta": r, "ir": {"departamento": d, "sector": sec, "periodo": c["periodo"], "comparar": str(c["comparar"]), "nivel": c["nivel"] or ""},
+    return {"respuesta": r, "correcciones": corr, "ir": {"departamento": d, "sector": sec, "periodo": c["periodo"], "comparar": str(c["comparar"]), "nivel": c["nivel"] or ""},
             "sugerencias": consulta.sugerencias(sec)}
 
 
