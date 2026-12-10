@@ -28,7 +28,7 @@ from . import almacen, archivos, bcrp_excel, carga, compartir, db
 from .drae import drae
 from .empleo import empleo
 from .exportaciones import expo_cuadros, sunat_expo, sunat_impo
-from .fiscal import controles, ejecucion, estad_fiscal, ipc, mef
+from .fiscal import consulta, controles, ejecucion, estad_fiscal, ipc, mef
 from .hidrocarburos import hidrocarburos
 from .hidrologia import hidrologia
 from .manufactura import manufactura
@@ -962,6 +962,52 @@ def ejecucion_estad(departamento: str = Query(..., pattern=r"^(16|22|25)$"), des
     if e is None:
         raise HTTPException(404, "Todavía no hay gasto del MEF en la página para esta región.")
     return {**e, "diferencias": estad_fiscal.diferencias(e)}
+
+
+@app.get("/v1/fiscal/consulta", dependencies=[Depends(acceso)])
+def consulta_fiscal(request: Request, q: str = Query("", max_length=300), departamento: str = Query("16", pattern=r"^\d{2}$"),
+                    sector: str = Query("inversion", pattern="^(gasto|inversion)$")):
+    """Consulta en palabras sencillas, sin IA («inversión de Loreto en octubre de 2026»): reglas fijas leen la pregunta y
+    la respuesta sale de los mismos cuadros de ejecución. departamento y sector: los de la página abierta, por si la
+    pregunta no los dice. Un invitado solo recibe respuestas de los sectores y regiones que se le compartieron."""
+    if not q.strip():
+        return {"respuesta": None, "sugerencias": consulta.sugerencias(sector)}
+    p = consulta.entender(q, departamento, sector)
+    d, sec = p["departamento"], p["sector"]
+    inv = getattr(request.state, "invitado", None)
+    if inv and not compartir.depto_ok(inv["permisos"], sec, d):
+        raise HTTPException(403, "Esa consulta no está incluida en el acceso que recibiste.")
+    region = _ejecucion(d, "", "")
+    niveles = list(NIVELES.values())
+    ipc.refrescar()
+    if sec == "gasto":
+        panel, pim = ejecucion.panel_gasto(db.leer("gasto-dev-generica", [d], niveles, "1990-01", "2100-12")), None
+    else:
+        panel = _panel_inversion(d)
+        pim = ejecucion.panel_pim(db.leer("inv-pim-funcion", [d], niveles, "1990-01", "2100-12"))
+    if panel.empty:
+        return {"respuesta": None, "aviso": f"Todavía no hay datos del MEF de {region} para {'la inversión' if sec == 'inversion' else 'el gasto'}.",
+                "sugerencias": consulta.sugerencias(sec)}
+    hay = sorted(set(panel["P"]))
+    ultimo = hay[-1]
+    anio = p["anio"] or (ultimo // 100 if not p["mes"] or p["mes"] <= ultimo % 100 else ultimo // 100 - 1)
+    mes = p["mes"] or (12 if anio < ultimo // 100 else ultimo % 100)
+    periodo = anio * 100 + mes
+    if periodo not in hay:
+        del_anio = [x for x in hay if x // 100 == anio]
+        if p["mes"] or not del_anio:
+            return {"respuesta": None, "aviso": f"No hay datos de {ejecucion.etiqueta(periodo)} para {region}. El último mes con datos es {ejecucion.etiqueta(ultimo)}.",
+                    "sugerencias": consulta.sugerencias(sec)}
+        periodo = del_anio[-1]
+    comparar = p["comparar"] if p["comparar"] and p["comparar"] < periodo // 100 else None
+    try:
+        c = ejecucion.cuadros(sec, panel, pim, ipc.serie(), f"{periodo // 100}-{periodo % 100:02d}", str(comparar) if comparar else None, p["nivel"])
+    except ValueError as e:
+        return {"respuesta": None, "aviso": str(e), "sugerencias": consulta.sugerencias(sec)}
+    v = ejecucion.variaciones(panel, _panel_muni(d), c["periodo"], str(c["comparar"])) if p["tema"] == "variaciones" else None
+    r = consulta.responder(p, c, region, v)
+    return {"respuesta": r, "ir": {"departamento": d, "sector": sec, "periodo": c["periodo"], "comparar": str(c["comparar"]), "nivel": c["nivel"] or ""},
+            "sugerencias": consulta.sugerencias(sec)}
 
 
 def _panel_muni(departamento):
