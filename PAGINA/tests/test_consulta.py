@@ -74,3 +74,18 @@ def test_charla_y_preguntas_que_no_se_entienden(datos):  # noqa: F811
     r = datos.get("/v1/fiscal/consulta", params={"q": "inverison de lorto en junio de 2026"}).json()
     assert r["respuesta"]["entendido"]["periodo"] == "Junio 2026"
     assert {"escrito": "lorto", "entendido": "loreto"} in r["correcciones"]
+
+
+def test_verbos_funciones_y_ultimos_meses(datos):  # noqa: F811
+    # «invirtió» es inversión aunque la página sea la del gasto; «educación» es una función (solo la inversión la tiene)
+    q = consulta.entender("Cuanto invirtió Loreto en educación en los últimos tres meses?", "16", "gasto")
+    assert (q["sector"], q["item"], q["ultimos"]) == ("inversion", ["educacion"], 3)
+    assert consulta.entender("en salud", "16", "gasto")["sector"] == "inversion"
+    assert consulta.entender("inversion ultimo semestre", "16", "gasto")["ultimos"] == 6
+    j = datos.get("/v1/consulta", params={"q": "Cuanto invirtió Loreto en educación en los últimos tres meses?", "sector": "gasto"}).json()
+    t = " ".join("".join(x["t"] for x in p) for p in j["respuesta"]["parrafos"])
+    assert j["respuesta"]["entendido"]["detalle"] == "Educación"
+    assert "en los últimos tres meses, de julio a setiembre de 2026: S/ 120.0 millones" in t and "Mes a mes: Jul. S/ 40.0 mill." in t
+    # si pide gasto en una función, se explica por qué no hay ese detalle
+    j = datos.get("/v1/consulta", params={"q": "gasto en salud", "sector": "gasto"}).json()
+    assert "«salud» es una función" in " ".join("".join(x["t"] for x in p) for p in j["respuesta"]["parrafos"])

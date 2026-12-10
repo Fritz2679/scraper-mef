@@ -19,8 +19,8 @@ _MES_PALABRA = {"enero": 1, "febrero": 2, "marzo": 3, "abril": 4, "mayo": 5, "ju
 _NIVEL_REGLAS = [("E", r"\b(gobierno nacional|nacional|g\.?\s?n\.?|gn|ministerios?)\b"),
                  ("R", r"\b(gobiernos? regional(es)?|regional|g\.?\s?r\.?|gr|gore)\b"),
                  ("M", r"\b(gobiernos? locales?|locales?|municipal(es|idad|idades)?|g\.?\s?l\.?|gl|alcaldias?)\b")]
-_INVERSION = r"\b(inversion(es)?|obras?|proyectos?|pim|avance|funcion(es)?|capital)\b"
-_GASTO = r"\b(gasto( corriente)?|corriente|planillas?|remuneraciones?|sueldos?|pensiones?|bienes y servicios|generica)\b"
+_INVERSION = r"\b(inversion(es)?|invirti\w*|invert\w*|invierte\w*|obras?|proyectos?|pim|avance|funcion(es)?|capital)\b"
+_GASTO = r"\b(gasto( corriente)?|gast[oóa]\w*|corriente|planillas?|remuneraciones?|sueldos?|pensiones?|bienes y servicios|generica)\b"
 _VARIACIONES = r"\b(variacion(es)? principales?|principales variaciones|aumentos?|caidas?|subio|subieron|bajo|bajaron|cayo|cayeron|explica|explican|mayores|top)\b"
 _AVANCE = r"\b(avance|pim|ejecucion del pim|porcentaje de ejecucion|ritmo)\b"
 _ACUMULADO = r"\b(acumulad[oa]|en lo que va del ano|en lo que va del año|al mes de|ene(ro)?\s*-|hasta)\b"
@@ -39,6 +39,27 @@ _VOCABULARIO = {"legislativa", "relaciones", "exteriores", "planeamiento", "cont
                 "comercio", "turismo", "agropecuaria", "pesca", "energia", "mineria", "industria", "transporte", "ambiente",
                 "saneamiento", "vivienda", "desarrollo", "urbano", "salud", "cultura", "educacion", "proteccion", "prevision",
                 "personal", "obligaciones", "pensiones", "prestaciones", "bienes", "donaciones"}
+# palabras que solo son funciones (inversión), no genéricas del gasto corriente
+_FUNCIONES = {"legislativa", "relaciones", "exteriores", "planeamiento", "defensa", "orden", "justicia", "trabajo", "comercio",
+              "turismo", "agropecuaria", "pesca", "energia", "mineria", "industria", "transporte", "ambiente", "saneamiento",
+              "vivienda", "desarrollo", "urbano", "salud", "cultura", "educacion", "proteccion"}
+_NUMEROS = {"un": 1, "uno": 1, "dos": 2, "tres": 3, "cuatro": 4, "cinco": 5, "seis": 6, "siete": 7, "ocho": 8, "nueve": 9, "diez": 10,
+            "once": 11, "doce": 12}
+
+
+def ultimos_meses(t):
+    """«los últimos tres meses», «últimos 6 meses», «último trimestre», «último semestre» -> número de meses, o None."""
+    m = re.search(r"\bultim[oa]s?\s+(\d{1,2}|" + "|".join(_NUMEROS) + r")\s+mes(es)?\b", t)
+    if m:
+        n = int(m.group(1)) if m.group(1).isdigit() else _NUMEROS[m.group(1)]
+        return n if 2 <= n <= 12 else None
+    if re.search(r"\bultimo trimestre\b", t):
+        return 3
+    if re.search(r"\bultimo semestre\b", t):
+        return 6
+    return None
+
+
 EJEMPLOS = ["Inversión de Loreto en octubre de 2026", "Gasto en personal del gobierno regional, acumulado",
             "Avance del PIM de los gobiernos locales", "Inversión en transporte 2026 vs 2024",
             "Principales variaciones de la inversión", "Gasto corriente de Ucayali en junio"]
@@ -62,7 +83,7 @@ def _departamento(t):
 # («inverison», «lorto», «regioal», «octubr»), se toma la conocida y la respuesta avisa qué se corrigió
 _COMUNES = {"de", "del", "la", "las", "los", "el", "en", "y", "o", "a", "al", "que", "cuanto", "cuanta", "cuantos", "como", "cual",
             "cuales", "fue", "es", "son", "era", "esta", "este", "ese", "esa", "por", "para", "con", "sin", "sobre", "segun", "entre",
-            "desde", "hasta", "mes", "meses", "ano", "anos", "ultimo", "ultima", "ultimos", "dame", "quiero", "saber", "muestrame",
+            "desde", "hasta", "mes", "meses", "ano", "anos", "ultimo", "ultima", "ultimos", "ultimas", "trimestre", "semestre", "invirtio", "invirtieron", "invertir", "gasto", "gastaron", "dame", "quiero", "saber", "muestrame",
             "mostrar", "ver", "total", "monto", "montos", "soles", "millones", "hola", "gracias", "ayuda", "dato", "datos", "hay",
             "tiene", "tuvo", "cuando", "donde", "porque", "mas", "menos", "mayor", "menor", "igual", "mismo", "periodo", "anterior",
             "pasado", "actual", "ahora", "region", "departamento", "sector", "publica", "publico", "presupuesto", "devengado",
@@ -189,9 +210,13 @@ def entender(texto, departamento=None, sector=None):
         q["vista"] = "mes"
     vistas = [_SINONIMOS.get(w, w) for w in _palabras(t)]
     q["item"] = [w for w in vistas if any(w == v or (len(w) >= 5 and v.startswith(w)) or w.startswith(v) for v in _VOCABULARIO)] or None
+    # «educación», «salud», «transporte»… son funciones: solo la inversión se abre por función
+    if q["item"] and not gas and any(w in _FUNCIONES for w in q["item"]) and q["sector"] == "gasto":
+        q["sector"] = "inversion"
+    q["ultimos"] = ultimos_meses(t)
     # ¿la pregunta dijo algo que se pueda usar? (si no, se responde con la ayuda en lugar de un total por defecto)
     q["reconocido"] = bool(depto or inv or gas or q["nivel"] or q["mes"] or q["anio"] or q["comparar"] or q["tema"] or q["item"]
-                           or q["vista"] or re.search(r"\b(total|cuanto|como va|ultimo mes|resumen)\b", t))
+                           or q["vista"] or q["ultimos"] or re.search(r"\b(total|cuanto|como va|ultimo mes|resumen)\b", t))
     return q
 
 
@@ -234,7 +259,39 @@ def _nombre_item(f, sector):
     return f"la genérica {_sin_codigo(f['nombre'])}"
 
 
-def responder(q, c, region, v=None):
+def fila_de(q, c):
+    """(fila del cuadro que pide la pregunta, la función o genérica si la nombró): la del ítem, si no la del nivel, si
+    no la del total."""
+    item = buscar_item(q["item"], c["detalle"]) if q.get("item") else None
+    if item is not None:
+        return item, item
+    return (next((f for f in c["niveles"] if f["nombre"] == c["nivel_nombre"]), None) if c["nivel"] else c["niveles"][-1]), None
+
+
+def _ultimos(serie, sujeto, real):
+    """Párrafo de «los últimos N meses»: la suma de los meses y su variación frente a los mismos meses del año anterior
+    (real: cada mes del año anterior se lleva a precios de este con su propia variación real, como en los cuadros)."""
+    (c0, _), (c1, _) = serie[0], serie[-1]
+    suma = sum(f["mes_a"] or 0 for _, f in serie)
+    suma_b = sum(f["mes_b"] or 0 for _, f in serie)
+    clave = "var_mes" if real else "var_mes_nominal"
+    if all(f.get(clave) is not None and f["mes_a"] for _, f in serie):
+        base = sum(f["mes_a"] / (1 + f[clave] / 100) for _, f in serie)
+        var = (suma / base - 1) * 100 if base else None
+    else:
+        var = (suma / suma_b - 1) * 100 if suma_b else None
+    desde = f"{c0['titulo_mes'].lower()} de {c0['anio']}" if c0["anio"] != c1["anio"] else c0["titulo_mes"].lower()
+    meses = "; ".join(f"{c['titulo_mes'][:3]}. S/ {_num(f['mes_a'])} mill." for c, f in serie)
+    return [[{"t": f"{sujeto} en los últimos {EN_LETRAS.get(len(serie), len(serie))} meses, de {desde} a {c1['titulo_mes'].lower()} de {c1['anio']}: "},
+             {"t": f"S/ {_num(suma)} millones", "b": True},
+             {"t": f", {_var(var, real)} frente a los mismos meses del año anterior (S/ {_num(suma_b)} millones)."}],
+            [{"t": f"Mes a mes: {meses}"}]]
+
+
+EN_LETRAS = {2: "dos", 3: "tres", 4: "cuatro", 5: "cinco", 6: "seis", 7: "siete", 8: "ocho", 9: "nueve", 10: "diez", 11: "once", 12: "doce"}
+
+
+def responder(q, c, region, v=None, serie=None):
     """Texto de la respuesta: lista de párrafos (cada uno, lista de trozos {t, b?} para poner en negrita las cifras),
     más lo que se entendió. c: salida de ejecucion.cuadros (ya con el nivel pedido). v: de ejecucion.variaciones."""
     inv = c["sector"] == "inversion"
@@ -243,12 +300,7 @@ def responder(q, c, region, v=None):
     m3 = MESES_CORTOS[int(c["periodo"][5:]) - 1]
     quien = c["nivel_nombre"].lower() if c["nivel"] else "los tres niveles de gobierno"
     sujeto = "La inversión pública" if inv else "El gasto corriente no financiero"
-    fila, item = None, None
-    if q.get("item"):
-        item = buscar_item(q["item"], c["detalle"])
-        fila = item
-    if fila is None:
-        fila = next((f for f in c["niveles"] if f["nombre"] == c["nivel_nombre"]), None) if c["nivel"] else c["niveles"][-1]
+    fila, item = fila_de(q, c)
     va = fila["var_acum"] if real else fila["var_acum_nominal"]
     vm = fila["var_mes"] if real else fila["var_mes_nominal"]
     que = f"{sujeto} de {region} en {_nombre_item(item, c['sector'])}" if item else f"{sujeto} de {region}"
@@ -257,7 +309,10 @@ def responder(q, c, region, v=None):
              {"t": f" en {mes} de {a}, {_var(vm, real)} respecto a {mes} de {b} (S/ {_num(fila['mes_b'])} millones)."}]
     acum_p = [{"t": f"En el acumulado de enero a {mes} de {a} suma "}, {"t": f"S/ {_num(fila['acum_a'])} millones", "b": True},
               {"t": f", {_var(va, real)} frente al mismo periodo de {b} (S/ {_num(fila['acum_b'])} millones)."}]
-    if q.get("vista") == "acumulado":
+    if serie and len(serie) > 1:
+        parrafos += _ultimos(serie, f"{que} ({quien})", real)
+        parrafos.append([{"t": f"En el acumulado de enero a {mes} de {a}: S/ {_num(fila['acum_a'])} millones ({_var(va, real)})."}])
+    elif q.get("vista") == "acumulado":
         acum_p[0]["t"] = f"{que} ({quien}) suma "
         acum_p[-1]["t"] = f" de enero a {mes} de {a}, {_var(va, real)} frente a Ene.-{m3} de {b} (S/ {_num(fila['acum_b'])} millones)."
         parrafos += [acum_p, [{"t": f"Solo en {mes} de {a}: S/ {_num(fila['mes_a'])} millones ({_var(vm, real)})."}]]
@@ -275,7 +330,11 @@ def responder(q, c, region, v=None):
         partes = ", ".join(f"{p['nivel']} {_num(p['pct'])} %" for p in c["participacion"])
         parrafos.append([{"t": f"Participación de cada nivel en el acumulado: {partes}."}])
     if item is None and q.get("item") and q["tema"] is None:
-        parrafos.append([{"t": "No encontré la " + ("función" if inv else "genérica") + f" «{' '.join(q['item'])}» en los datos: muestro el total."}])
+        if not inv and any(w in _FUNCIONES for w in q["item"]):
+            parrafos.append([{"t": f"«{' '.join(q['item'])}» es una función: el gasto corriente se abre por genérica (personal, bienes y servicios…). "
+                                   f"Para verla, pregunta por la inversión, por ejemplo «inversión en {q['item'][0]}». Muestro el total."}])
+        else:
+            parrafos.append([{"t": "No encontré la " + ("función" if inv else "genérica") + f" «{' '.join(q['item'])}» en los datos: muestro el total."}])
     if v and q.get("tema") == "variaciones":
         parrafos += _variaciones(v, q.get("vista"), c["nivel"])
     if not real:

@@ -1014,7 +1014,18 @@ def _consulta_fiscal(inv, q, departamento, sector):
     except ValueError as e:
         return {"respuesta": None, "aviso": str(e), "correcciones": corr, "sugerencias": consulta.sugerencias(sec)}
     v = ejecucion.variaciones(panel, _panel_muni(d), c["periodo"], str(c["comparar"])) if p["tema"] == "variaciones" else None
-    r = consulta.responder(p, c, region, v)
+    serie = None
+    if p["ultimos"] and p["tema"] is None:
+        # «los últimos N meses»: el cuadro de cada mes (con su comparación con el mismo mes del año anterior)
+        meses = [x for x in hay if x <= periodo][-p["ultimos"]:]
+        serie = []
+        for x in meses:
+            try:
+                cx = c if x == periodo else ejecucion.cuadros(sec, panel, pim, ipc.serie(), f"{x // 100}-{x % 100:02d}", None, p["nivel"])
+            except ValueError:
+                continue
+            serie.append((cx, consulta.fila_de(p, cx)[0]))
+    r = consulta.responder(p, c, region, v, serie)
     return {"respuesta": r, "correcciones": corr, "ir": {"departamento": d, "sector": sec, "periodo": c["periodo"], "comparar": str(c["comparar"]), "nivel": c["nivel"] or ""},
             "sugerencias": consulta.sugerencias(sec)}
 
@@ -1086,7 +1097,25 @@ def consulta_sector(request: Request, q: str = Query("", max_length=300), depart
             c = None
         if not c:
             return {"respuesta": None, "aviso": f"No hay datos de {que} de {etq.lower()} para {region}.", "correcciones": corr, "sugerencias": sug}
-    r = asistente.responder(p, sec, c, region)
+    serie = None
+    if p["ultimos"] and p["tema"] is None:
+        # «los últimos N meses»: el cuadro de cada mes y, en él, la misma fila
+        nombre = asistente.fila_de(p, sec, c)
+        hasta = int(c["periodo"].replace("-", ""))
+        meses, x = [], hasta
+        while len(meses) < p["ultimos"]:
+            meses.insert(0, x)
+            x = x - 1 if x % 100 > 1 else x - 89
+        serie = []
+        for x in meses:
+            try:
+                cx = c if x == hasta else _CUADRO_SECTOR[sec](d, f"{x // 100}-{x % 100:02d}", "").get("cuadros")
+            except (HTTPException, KeyError, ValueError):
+                cx = None
+            fx = next((f for f in asistente.filas(sec, cx)[0] if f["nombre"] == nombre), None) if cx else None
+            if fx and fx.get("mes_a") is not None:
+                serie.append((f"{ejecucion.MESES_CORTOS[x % 100 - 1]} {x // 100}", fx))
+    r = asistente.responder(p, sec, c, region, serie)
     if p["comparar"] and sec != "pesca":
         r["parrafos"].append([{"t": f"Este cuadro compara siempre con el año anterior ({c['anio'] - 1}), no con {p['comparar']}."}])
     return {"respuesta": r, "correcciones": corr, "sugerencias": sug,

@@ -63,3 +63,12 @@ def test_invitado_solo_lo_compartido():
     # cada pregunta se revisa con depto_ok: con pesca de Loreto no se responde hidrocarburos ni la pesca de Ucayali
     assert compartir.depto_ok({"lor": ["pesca"]}, "pesca", "16") and not compartir.depto_ok({"lor": ["pesca"]}, "hidro", "16")
     assert not compartir.depto_ok({"lor": ["pesca"]}, "pesca", "25")
+
+
+def test_ultimos_meses(cliente):  # noqa: F811
+    _cargar(cliente)
+    t = _texto(_preguntar(cliente, "lote 95 en los últimos tres meses", "hidro"))
+    assert "en los últimos tres meses (Oct. 2025 a Dic. 2025): 1,306.5 miles de barriles" in t
+    t = _texto(_preguntar(cliente, "manufactura ultimos 2 meses"))
+    assert "en promedio, índice 83.0" in t and "No encontré" not in t          # un índice se promedia, no se suma
+    assert "Solo hay datos de 1 de los últimos tres meses" in _texto(_preguntar(cliente, "empleo ultimos 3 meses"))

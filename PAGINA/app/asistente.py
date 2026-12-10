@@ -8,7 +8,7 @@ Cada cuadro se pasa a una forma común (`filas`), así la redacción es una sola
 """
 import re
 
-from .fiscal.consulta import _MES_PALABRA, _palabras, corregir
+from .fiscal.consulta import _MES_PALABRA, EN_LETRAS, _palabras, corregir, ultimos_meses
 from .fiscal.ejecucion import MESES, _norm
 
 # orden de búsqueda: lo más específico primero («exportaciones de petróleo» es exportaciones; «inversión en pesca» es
@@ -50,7 +50,8 @@ _NO_FILA = {"de", "del", "la", "las", "los", "el", "en", "y", "o", "a", "al", "q
             "comparado", "respecto", "variacion", "variaciones", "principales", "mayores", "aumentos", "caidas", "subio", "bajo",
             "cayo", "crecio", "creció", "datos", "dato", "cifra", "cifras", "lo", "va", "hasta", "desde", "entre", "su", "sus",
             "muestrame", "dime", "explica", "explican", "nivel", "niveles", "cuadro", "cuadros", "volumen", "fisico", "indice",
-            "millones", "miles", "toneladas", "barriles", "trabajadores", "fob", "us", "soles", "ventas", "exterior"}
+            "millones", "miles", "toneladas", "barriles", "trabajadores", "fob", "us", "soles", "ventas", "exterior", "ultimos",
+            "ultimas", "ultimo", "meses", "trimestre", "semestre", "tres", "cuatro", "cinco", "seis"}
 
 
 def sector_de(texto):
@@ -179,7 +180,7 @@ def _var(v):
     return f"{'un aumento' if v > 0 else 'una caída'} de {abs(v):,.1f} %"
 
 
-def responder(q, sector, c, region):
+def responder(q, sector, c, region, serie=None):
     """Párrafos de la respuesta (listas de trozos {t, b?}) y lo que se entendió. q: salida de `entender`."""
     lista, per = filas(sector, c)
     a, b, m = per["anio"], per["comparar"], per["mes"]
@@ -195,6 +196,8 @@ def responder(q, sector, c, region):
     par = []
     if q["tema"] == "variaciones":
         par += _variaciones(lista, q["vista"], per, region, sector)
+    elif serie and len(serie) > 1:
+        par += _ultimos(f, serie, region, dec)
     else:
         par += _parrafos(f, per, region, q["vista"], dec)
         if f["total"] and sector == "hidro":                        # los otros productos (gas natural, LGN)
@@ -202,6 +205,9 @@ def responder(q, sector, c, region):
                 if x.get("principal") and x is not f:
                     par.append([{"t": f"{x['sujeto']}: "}, {"t": _valor(x["acum_a"], x, dec), "b": True},
                                 {"t": f" de enero a {mes} de {a} ({_var(x['var_acum'])})."}])
+    if q.get("ultimos") and q["tema"] is None and len(serie or []) < q["ultimos"]:
+        par.append([{"t": f"Solo hay datos de {len(serie or [])} de los últimos {EN_LETRAS.get(q['ultimos'], q['ultimos'])} meses en el cuadro"
+                          + (": muestro el último mes." if len(serie or []) <= 1 else ".")}])
     if no_hallado:
         par.append([{"t": f"No encontré «{no_hallado}» en el cuadro: muestro {'el total' if f['total'] else f['nombre']}."}])
     if sector == "hidro" and c.get("parcial"):
@@ -209,6 +215,32 @@ def responder(q, sector, c, region):
     entendido = {"departamento": region, "sector": NOMBRE[sector], "periodo": f"{MESES[m - 1]} {a}", "comparar": str(b),
                  "detalle": None if f["total"] else f["nombre"], "tema": "Principales variaciones" if q["tema"] == "variaciones" else None}
     return {"parrafos": par, "entendido": entendido}
+
+
+def fila_de(q, sector, c):
+    """El nombre de la fila que pide la pregunta en el cuadro c (para buscar la misma en los cuadros de otros meses)."""
+    lista, _ = filas(sector, c)
+    f = buscar([w for w in q["palabras"] if w not in _DEL_SECTOR.get(sector, ())], lista) or next((x for x in lista if x["total"]), lista[0])
+    return f["nombre"]
+
+
+def _ultimos(f, serie, region, dec):
+    """«Los últimos N meses»: serie = [(etiqueta del mes, fila de ese mes)]. Producción, valores y montos se suman;
+    el índice manufacturero y el número de trabajadores se promedian (no se suman)."""
+    n = len(serie)
+    suma = f["unidad"] not in ("índice", "trabajadores")
+    a = [x["mes_a"] for _, x in serie]
+    b = [x["mes_b"] for _, x in serie]
+    junta = (lambda v: sum(v)) if suma else (lambda v: sum(v) / len(v))
+    va = junta(a) if None not in a else None
+    vb = junta(b) if None not in b and b else None
+    var = (va / vb - 1) * 100 if va is not None and vb else None
+    suj = f["sujeto"].format(r=region) if "{r}" in f["sujeto"] else f"{f['sujeto']} de {region}"
+    cuanto = "" if suma else "en promedio, "
+    cola = f", {_var(var)} frente a los mismos meses del año anterior ({_valor(vb, f, dec)})." if vb is not None else " (no hay datos del año anterior para comparar)."
+    return [[{"t": f"{suj} en los últimos {EN_LETRAS.get(n, n)} meses ({serie[0][0]} a {serie[-1][0]}): {cuanto}"}, {"t": _valor(va, f, dec), "b": True},
+             {"t": cola}],
+            [{"t": "Mes a mes: " + "; ".join(f"{e} {_valor(x['mes_a'], f, dec)}" for e, x in serie) + "."}]]
 
 
 def _parrafos(f, per, region, vista, dec):
@@ -301,6 +333,7 @@ def entender(texto, extra=()):
     elif re.search(r"\b(en el mes|del mes|mensual|solo el mes)\b", t):
         q["vista"] = "mes"
     sin_meses = re.sub(r"\b(" + "|".join(_MES_PALABRA) + r")\b", " ", t)
+    q["ultimos"] = ultimos_meses(t)
     q["palabras"] = [w for w in _palabras(re.sub(r"\b(19|20)\d{2}\b", " ", sin_meses)) if w not in ("de", "del", "la", "el", "en", "y", "a")]
     return q
 
