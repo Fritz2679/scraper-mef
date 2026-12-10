@@ -999,6 +999,7 @@ def _consulta_fiscal(inv, q, departamento, sector):
                 "correcciones": corr, "sugerencias": consulta.sugerencias(sec)}
     hay = sorted(set(panel["P"]))
     ultimo = hay[-1]
+    consulta.aplicar_tiempo(p, ultimo)
     anio = p["anio"] or (ultimo // 100 if not p["mes"] or p["mes"] <= ultimo % 100 else ultimo // 100 - 1)
     mes = p["mes"] or (12 if anio < ultimo // 100 else ultimo % 100)
     periodo = anio * 100 + mes
@@ -1081,6 +1082,7 @@ def consulta_sector(request: Request, q: str = Query("", max_length=300), depart
     corr = [{"escrito": a, "entendido": b} for a, b in p["correcciones"]]
     sug = asistente.sugerencias(sec, lista0)
     ultimo = int(c0["ultimo"].replace("-", ""))
+    consulta.aplicar_tiempo(p, ultimo)
     c = c0
     if p["mes"] or p["anio"]:
         anio = p["anio"] or (ultimo // 100 if not p["mes"] or p["mes"] <= ultimo % 100 else ultimo // 100 - 1)

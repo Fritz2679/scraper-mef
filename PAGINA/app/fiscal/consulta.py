@@ -8,6 +8,7 @@ deja de lado y la respuesta dice qué se entendió, así la persona ve si la pre
 """
 import re
 
+from .. import lexico
 from ..catalogo import DEPARTAMENTOS
 from .ejecucion import CORTO, MESES, MESES_CORTOS, NIVELES, _nombre_funcion, _norm
 
@@ -21,7 +22,11 @@ _NIVEL_REGLAS = [("E", r"\b(gobierno nacional|nacional|g\.?\s?n\.?|gn|ministerio
                  ("M", r"\b(gobiernos? locales?|locales?|municipal(es|idad|idades)?|g\.?\s?l\.?|gl|alcaldias?)\b")]
 _INVERSION = r"\b(inversion(es)?|invirti\w*|invert\w*|invierte\w*|obras?|proyectos?|pim|avance|funcion(es)?|capital)\b"
 _GASTO = r"\b(gasto( corriente)?|gast[oóa]\w*|corriente|planillas?|remuneraciones?|sueldos?|pensiones?|bienes y servicios|generica)\b"
-_VARIACIONES = r"\b(variacion(es)? principales?|principales variaciones|aumentos?|caidas?|subio|subieron|bajo|bajaron|cayo|cayeron|explica|explican|mayores|top)\b"
+# «principales variaciones», «¿qué creció más?», «¿en qué cayó?» («crecio» y «cayo» son los conceptos de `lexico`: creció,
+# aumentó, subió, disminuyó, bajó, se redujo…); «¿cuánto creció la inversión?» no: pide la variación del total
+VARIACIONES = (r"\b(variacion(es)? principales?|principales variaciones|variaciones|aumentos|caidas|explica|explican|mayores|top|ranking)\b"
+               r"|\b(que|cuales?|donde|quienes?)\b[a-z ]*\b(crecio|cayo)\b|\b(crecio|cayo)\s+mas\b|\bmas\s+(crecio|cayo)\b")
+_VARIACIONES = VARIACIONES
 _AVANCE = r"\b(avance|pim|ejecucion del pim|porcentaje de ejecucion|ritmo)\b"
 _ACUMULADO = r"\b(acumulad[oa]|en lo que va del ano|en lo que va del año|al mes de|ene(ro)?\s*-|hasta)\b"
 # palabras sueltas -> palabra que aparece en el nombre de la función (inversión) o de la genérica (gasto)
@@ -99,7 +104,7 @@ _COMUNES = {"de", "del", "la", "las", "los", "el", "en", "y", "o", "a", "al", "q
             "manufactura", "manufacturera", "industrial", "refinacion", "primaria", "empleo", "empleos", "trabajadores",
             "empleados", "exportaciones", "exportacion", "importaciones", "importacion", "produccion", "valor", "bruto",
             "tradicionales", "productos", "variaciones", "crecio", "indice", "ramas", "rama"}
-_CONOCIDAS = (_COMUNES | {w for w in _MES_PALABRA if len(w) >= 4} | set(_SINONIMOS) | set(_SINONIMOS.values()) | _VOCABULARIO
+_CONOCIDAS = (_COMUNES | lexico.CONCEPTOS | {w for v in lexico.ABREV.values() for w in v.split() if len(w) >= 4} | {w for w in _MES_PALABRA if len(w) >= 4} | set(_SINONIMOS) | set(_SINONIMOS.values()) | _VOCABULARIO
               | {w for n in DEPARTAMENTOS.values() for w in re.findall(r"[a-z]+", _norm(n)) if len(w) >= 4})
 
 
@@ -120,22 +125,41 @@ def _distancia(a, b, tope):
     return actual[-1]
 
 
+_FON = {}
+
+
 def corregir(texto, extra=()):
     """(texto normalizado y corregido, [(lo escrito, lo que se entendió)]). Solo palabras de 4 letras o más que no se
     conocen; hasta 1 error en palabras de 4 o 5 letras y hasta 2 en las más largas. Si dos palabras conocidas quedan igual
     de cerca, no se corrige. La primera letra debe coincidir (o las dos primeras, cambiadas de lugar). extra: más palabras
     conocidas (las filas del cuadro de un sector)."""
     conocidas = _CONOCIDAS | set(extra) if extra else _CONOCIDAS
-    t = _norm(texto).replace("–", "-")
+    t = lexico.normalizar(texto)
     cambios = []
 
     def arreglar(m):
         w = m.group(0)
         if len(w) < 4 or w.isdigit() or w in conocidas:
             return w
+        # letras dobles de más («inverssion», «loretto»)
+        sin_dobles = re.sub(r"([a-z])\1", r"\1", w)
+        if sin_dobles != w and sin_dobles in conocidas:
+            cambios.append((w, sin_dobles))
+            return sin_dobles
+        # palabras pegadas («deloreto», «enoctubre», «lainversion»)
+        for pre in ("del", "de", "en", "la", "el", "los", "las", "al"):
+            resto = w[len(pre):]
+            if w.startswith(pre) and len(resto) >= 4 and resto in conocidas:
+                cambios.append((w, f"{pre} {resto}"))
+                return f"{pre} {resto}"
         tope = 1 if len(w) <= 5 else 2
         # casi siempre se acierta la primera letra: se exige (o las dos primeras cambiadas de lugar), para no leer «clima» como «lima»
         cerca = [(d, c) for c in conocidas if (c[0] == w[0] or c[:2] == w[1::-1]) and (d := _distancia(w, c, tope)) <= tope]
+        if not cerca:
+            # se escribe como suena («imbercion», «esportasiones», «salú», «ejecusion»): misma pronunciación, o casi
+            fw = lexico.fonetica(w)
+            cerca = [(d, c) for c in conocidas if len(c) >= 4 and _FON.setdefault(c, lexico.fonetica(c))[:1] == fw[:1]
+                     and (d := _distancia(fw, _FON[c], tope - 1 if len(fw) <= 5 else tope)) <= (tope - 1 if len(fw) <= 5 else tope)]
         if not cerca:
             return w
         mejor = min(d for d, _ in cerca)
@@ -171,12 +195,33 @@ AYUDA = ("Puedo responder con las cifras del MEF que tiene la página: inversió
          "principales variaciones. Si no dices la región o el mes, uso los de la página y el último mes con datos.")
 
 
+def aplicar_tiempo(p, ultimo):
+    """Lleva «el año pasado», «el mes pasado», «este año», «primer trimestre»… (de `lexico.tiempo`) a mes, año, vista y
+    últimos meses, sabiendo el último mes con datos (ultimo = AAAAMM)."""
+    if p.get("bloque") and not p["mes"]:
+        mes, n = p["bloque"]
+        p["mes"] = mes
+        if n == mes:
+            p["vista"] = "acumulado"                 # primer trimestre o semestre = el acumulado a marzo o junio
+        else:
+            p["ultimos"] = n
+    if p.get("mes_rel") == -1 and not p["mes"] and not p["anio"]:
+        y, m = divmod(ultimo, 100)
+        p["anio"], p["mes"] = (y - 1, 12) if m == 1 else (y, m - 1)
+    if p.get("anio_rel") is not None and not p["anio"]:
+        p["anio"] = ultimo // 100 + p["anio_rel"]
+        if not p["mes"] and not p.get("ultimos"):
+            p["vista"] = p["vista"] or "acumulado"    # «el año pasado»: el año entero; «este año»: lo que va del año
+    return p
+
+
 def entender(texto, departamento=None, sector=None):
     """Lo que pide la pregunta. departamento y sector: los de la página abierta (se usan si la pregunta no los dice)."""
     t, cambios = corregir(texto)
     depto = _departamento(t)
     q = {"texto": (texto or "").strip(), "departamento": depto or departamento, "sector": None, "mes": None,
-         "anio": None, "comparar": None, "nivel": None, "item": None, "tema": None, "vista": None, "correcciones": cambios}
+         "anio": None, "comparar": None, "nivel": None, "item": None, "tema": None, "vista": None, "correcciones": cambios,
+         **lexico.tiempo(t)}
     inv, gas = re.search(_INVERSION, t), re.search(_GASTO, t)
     q["sector"] = "inversion" if inv and not gas else "gasto" if gas and not inv else sector if not inv else "inversion"
     for k, regla in _NIVEL_REGLAS:
@@ -216,7 +261,7 @@ def entender(texto, departamento=None, sector=None):
     q["ultimos"] = ultimos_meses(t)
     # ¿la pregunta dijo algo que se pueda usar? (si no, se responde con la ayuda en lugar de un total por defecto)
     q["reconocido"] = bool(depto or inv or gas or q["nivel"] or q["mes"] or q["anio"] or q["comparar"] or q["tema"] or q["item"]
-                           or q["vista"] or q["ultimos"] or re.search(r"\b(total|cuanto|como va|ultimo mes|resumen)\b", t))
+                           or q["vista"] or q["ultimos"] or q["anio_rel"] is not None or q["mes_rel"] or q["bloque"] or re.search(r"\b(total|cuanto|como va|ultimo mes|resumen)\b", t))
     return q
 
 

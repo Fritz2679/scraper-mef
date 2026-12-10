@@ -72,3 +72,17 @@ def test_ultimos_meses(cliente):  # noqa: F811
     t = _texto(_preguntar(cliente, "manufactura ultimos 2 meses"))
     assert "en promedio, índice 83.0" in t and "No encontré" not in t          # un índice se promedia, no se suma
     assert "Solo hay datos de 1 de los últimos tres meses" in _texto(_preguntar(cliente, "empleo ultimos 3 meses"))
+
+
+def test_frases_libres(cliente):  # noqa: F811
+    _cargar(cliente)
+    j = _preguntar(cliente, "como le fue a la pesca el mes pasado")
+    assert j["respuesta"]["entendido"]["periodo"] == "Febrero 2026" and "No encontré" not in _texto(j)
+    t = _texto(_preguntar(cliente, "cuantos barriles produjo el lote 95 en el segundo semestre", "hidro"))
+    assert "últimos seis meses (Jul. 2025 a Dic. 2025)" in t
+    j = _preguntar(cliente, "cuanto se exporto en el primer trimestre")
+    assert j["respuesta"]["entendido"]["periodo"] == "Marzo 2026" and _texto(j).startswith("Las exportaciones de Loreto de enero a marzo")
+    j = _preguntar(cliente, "cuantos trabajadores habia en abril del 25")
+    assert j["respuesta"]["entendido"]["periodo"] == "Abril 2025" and "No encontré" not in _texto(j)
+    assert _preguntar(cliente, "como esta la chamba en comercio")["respuesta"]["entendido"]["detalle"] == "Comercio"
+    assert _preguntar(cliente, "cuanto se exportó de madera")["respuesta"]["entendido"]["detalle"] == "Maderas y sus manufacturas"
