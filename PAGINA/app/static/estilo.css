@@ -428,3 +428,5 @@ body.sin-descargas :is(#manu-xlsx, #emp-xlsx, #hid-xlsx, #ex-xlsx, #et-xlsx, #es
 .nivel-visto b { color: var(--navy); }
 tr.elegido td { background: color-mix(in srgb, var(--navy) 9%, transparent); font-weight: 700; }
 tr.elegido td:first-child { box-shadow: inset 3px 0 0 var(--navy); }
+/* Consultar en palabras (fiscal) */
+.consulta-q { flex: 1; min-width: 220px; border: 1px solid var(--hair); background: var(--paper); border-radius: var(--r-s); padding: 9px 12px; font: inherit; }

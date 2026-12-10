@@ -588,6 +588,7 @@ Todos piden el usuario y la contraseña (autenticación básica), salvo `/salud`
 | GET | `/v1/proyectos` | Proyectos detrás de las variaciones del último mes calculado |
 | POST | `/v1/proyectos/actualizar` | Lanza la consulta de proyectos en GitHub Actions |
 | GET | `/v1/contraste/ejecucion?departamento=&sector=` | Lo guardado en la página contra lo publicado por el MEF (vista anual, de los CONTROL del scraper) |
+| GET | `/v1/fiscal/consulta?q=&departamento=&sector=` | «Consultar» (gasto e inversión): lee una pregunta en palabras sencillas con reglas fijas, sin IA, y responde con las cifras de los cuadros de ejecución (`app/fiscal/consulta.py`) |
 | POST | `/v1/bcrp/excel` | Excel de un cuadro de «Cuadros y gráficos BCRP» con el formato de la síntesis |
 | GET | `/v1/fiscal/archivos` | Excel de los notebooks fiscales guardados (procesamiento, variaciones, proyectos) |
 | GET | `/v1/fiscal/archivos/descargar?nombre=` | Descarga uno de esos Excel |

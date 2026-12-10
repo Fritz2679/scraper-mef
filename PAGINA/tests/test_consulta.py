@@ -1,0 +1,45 @@
+"""Consulta fiscal en palabras sencillas (sin IA): qué entiende de la pregunta y que responda con las cifras de los cuadros."""
+from app.fiscal import consulta
+from tests.test_ejecucion import datos  # noqa: F401  (Loreto con gasto, inversión, PIM e IPC: 2025-01 a 2026-09)
+from tests.test_hidrocarburos import cliente  # noqa: F401
+
+
+def test_entiende_la_pregunta():
+    q = consulta.entender("¿Cuánto fue la inversión del gobierno regional de San Martín en octubre de 2026 vs 2024?", "16", "gasto")
+    assert (q["departamento"], q["sector"], q["nivel"], q["mes"], q["anio"], q["comparar"]) == ("22", "inversion", "R", 10, 2026, 2024)
+    q = consulta.entender("gasto en planillas de las municipalidades, acumulado", "25", "inversion")
+    assert (q["departamento"], q["sector"], q["nivel"], q["item"], q["vista"]) == ("25", "gasto", "M", ["personal"], "acumulado")
+    q = consulta.entender("principales variaciones", "16", "gasto")
+    assert (q["sector"], q["tema"]) == ("inversion", "variaciones")
+    q = consulta.entender("obras en carreteras de enero a junio", "16", "gasto")
+    assert (q["sector"], q["item"], q["mes"], q["vista"]) == ("inversion", ["transporte"], 6, "acumulado")
+    assert consulta.entender("inversión vs 2024", "16", "gasto")["comparar"] == 2024
+    assert consulta.entender("cómo va el último mes", "16", "gasto")["item"] is None       # palabras sueltas no son funciones
+
+
+def _texto(r):
+    return " ".join(t["t"] for p in r["respuesta"]["parrafos"] for t in p)
+
+
+def test_responde_con_las_cifras_de_los_cuadros(datos):  # noqa: F811
+    c = datos.get("/v1/cuadros/ejecucion?departamento=16&sector=inversion&periodo=2026-06").json()["cuadros"]
+    r = datos.get("/v1/fiscal/consulta", params={"q": "inversión de Loreto en junio de 2026", "departamento": "16"}).json()
+    tot = c["niveles"][-1]
+    assert f"S/ {tot['mes_a']:,.1f} millones" in _texto(r) and f"S/ {tot['acum_a']:,.1f} millones" in _texto(r)
+    assert "avance" in _texto(r) and r["respuesta"]["entendido"]["periodo"] == "Junio 2026"
+    assert r["ir"] == {"departamento": "16", "sector": "inversion", "periodo": "2026-06", "comparar": "2025", "nivel": ""}
+
+
+def test_funcion_nivel_y_sin_datos(datos):  # noqa: F811
+    r = datos.get("/v1/fiscal/consulta", params={"q": "inversión en educación del gobierno regional"}).json()
+    assert r["respuesta"]["entendido"]["detalle"] == "Educación" and r["respuesta"]["entendido"]["nivel"] == "Gobiernos Regionales"
+    c = datos.get("/v1/cuadros/ejecucion?departamento=16&sector=inversion&nivel=R").json()["cuadros"]
+    edu = next(f for f in c["detalle"] if f["nombre"].endswith("EDUCACION"))
+    assert f"S/ {edu['mes_a']:,.1f} millones" in _texto(r)
+    r = datos.get("/v1/fiscal/consulta", params={"q": "gasto en diciembre de 2026", "departamento": "16"}).json()
+    assert r["respuesta"] is None and "último mes con datos es Setiembre 2026" in r["aviso"]
+    r = datos.get("/v1/fiscal/consulta", params={"q": "gasto de Loreto 2025", "departamento": "16"}).json()
+    assert r["respuesta"]["entendido"]["periodo"] == "Diciembre 2025"           # solo el año: el último mes de ese año
+    r = datos.get("/v1/fiscal/consulta", params={"q": "principales variaciones acumulado"}).json()
+    assert "Mayores aumentos" in _texto(r) and "Mayores caídas" in _texto(r)
+    assert datos.get("/v1/fiscal/consulta").json()["sugerencias"]

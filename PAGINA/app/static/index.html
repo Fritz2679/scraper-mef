@@ -93,9 +93,9 @@
       lead: "Importaciones por la aduana de Iquitos según uso o destino económico (FOB): Cuadro N° 16 y anexo. En «Base mensual» se clasifica la base del mes (CUODE) y arma el ESTAD; «Resumen Import» trae los datos destacados y el borrador de la síntesis.",
       cuadros: "importaciones", extra: ["Resumen Import", "Base mensual"] },
     gasto: { t: "Gasto corriente no financiero", fuente: "MEF, Consulta Amigable", entra: "Scraper del MEF el día 2 de cada mes, o con el botón", bases: () => GASTO, actualizar: "mef",
-      lead: "Gasto corriente no financiero por nivel de gobierno y genérica, mes y acumulado, con variación real y comparación entre años.", cuadros: "ejecucion", extra: ["ESTAD", "Contraste", "Archivos"] },
+      lead: "Gasto corriente no financiero por nivel de gobierno y genérica, mes y acumulado, con variación real y comparación entre años.", cuadros: "ejecucion", extra: ["Consultar", "ESTAD", "Contraste", "Archivos"] },
     inversion: { t: "Inversión pública", fuente: "MEF, Consulta Amigable", entra: "Scraper del MEF el día 2 de cada mes, o con el botón", bases: () => INV, actualizar: "mef",
-      lead: "Inversión pública por nivel de gobierno y función, avance del PIM, principales variaciones y los proyectos que las explican.", cuadros: "ejecucion", extra: ["Principales variaciones", "Proyectos", "ESTAD", "Contraste", "Archivos"] },
+      lead: "Inversión pública por nivel de gobierno y función, avance del PIM, principales variaciones y los proyectos que las explican.", cuadros: "ejecucion", extra: ["Consultar", "Principales variaciones", "Proyectos", "ESTAD", "Contraste", "Archivos"] },
     drae: { t: "Gráficos DRAE", fuente: "Las SERIES del departamento (Excel con los gráficos)", entra: "Subiendo las SERIES en «Actualizar»", estado: "ok", cuadros: "drae", actualizar: "series",
       lead: "Los gráficos de las SERIES del departamento (los del DRAE), con sus datos y la paleta del Seminario de Periodistas: listos para copiar o descargar en SVG o PNG." },
     hidrologia: { t: "Hidrología", fuente: "SENAMHI, Monitoreo Hidrológico (nivel y caudal de los ríos)", entra: "Recolector en el navegador (SENAMHI no responde a servidores) y subir el archivo en «Actualizar»", cuadros: "hidrologia",
@@ -1519,6 +1519,48 @@
   }
 
   // ── Contraste: lo que tiene la página contra lo publicado por el MEF (vista anual de Consulta Amigable, de los CSV de CONTROL del scraper) ──
+  // ── Consultar en palabras (sin IA): la página lee la pregunta con reglas fijas y responde con las cifras de «Cuadros» ──
+  const consultas = {};           // lo último preguntado en cada región y sector (se conserva al cambiar de pestaña)
+  async function consultaFiscal(sector, r, caja) {
+    const clave = `cf-${sector}-${grupo}`, st = consultas[clave] || (consultas[clave] = { q: "", res: null });
+    const ejemplos = (lista) => lista.map((x) => `<button type="button" class="btn sec chico" data-ej="${esc(x)}">${esc(x)}</button>`).join(" ");
+    caja.innerHTML = `<div class="caja"><h3>Consultar en palabras · ${esc(r.nombre)}</h3>
+        <p>Escribe la pregunta como la dirías: región, gasto o inversión, mes y año, nivel de gobierno, función o genérica. La página la lee con reglas fijas (no usa inteligencia artificial) y responde con las mismas cifras de «Cuadros». Lo que no menciones se toma de esta página: ${esc(r.nombre)}, ${sector === "inversion" ? "inversión" : "gasto"} y el último mes con datos.</p>
+        <form class="fila" id="${clave}-f"><input type="text" class="consulta-q" id="${clave}-q" maxlength="300" aria-label="Pregunta" placeholder="Ej.: inversión del gobierno regional en transporte, acumulado" value="${esc(st.q)}"><button class="btn" type="submit">Consultar</button></form>
+        <div class="fila" id="${clave}-ej" style="margin-top:8px"></div></div>
+      <div id="${clave}-r"></div>`;
+    const salida = $(`${clave}-r`);
+    const pintar = (j) => {
+      $(`${clave}-ej`).innerHTML = `<span class="nota">Ejemplos:</span> ${ejemplos(j.sugerencias || [])}`;
+      caja.querySelectorAll("[data-ej]").forEach((b) => b.addEventListener("click", () => { $(`${clave}-q`).value = b.dataset.ej; preguntar(); }));
+      if (!j.respuesta) { salida.innerHTML = j.aviso ? `<div class="vacio-caja"><b>${esc(j.aviso)}</b><span>Prueba con otro mes o revisa la pregunta.</span></div>` : ""; return; }
+      const e = j.respuesta.entendido;
+      const chips = [e.departamento, e.sector, e.periodo, `vs ${e.comparar}`, e.nivel, e.detalle, e.tema].filter(Boolean).map((x) => `<span class="chip falta">${esc(x)}</span>`).join(" ");
+      const mismo = j.ir && j.ir.departamento === r.cod && j.ir.sector === sector;
+      salida.innerHTML = `<div class="caja"><p class="nota">Entendí: ${chips}</p>
+          ${j.respuesta.parrafos.map((p) => `<p>${p.map((x) => x.b ? `<b>${esc(x.t)}</b>` : esc(x.t)).join("")}</p>`).join("")}
+          <div class="fila"><button class="btn sec chico" type="button" id="${clave}-copiar">Copiar el texto</button>${mismo ? `<button class="btn sec chico" type="button" id="${clave}-ir">Ver en «Cuadros»</button>` : ""}<span class="nota" id="${clave}-msj"></span></div>
+          <p class="nota">Millones de soles corrientes; la variación real usa el IPC de Lima, como en «Cuadros». Si la pregunta se leyó mal, reescríbela con otras palabras.</p></div>`;
+      $(`${clave}-copiar`).addEventListener("click", async () => {
+        try { await navigator.clipboard.writeText(j.respuesta.parrafos.map((p) => p.map((x) => x.t).join("")).join("\n")); $(`${clave}-msj`).textContent = "Copiado ✓"; }
+        catch (err) { $(`${clave}-msj`).textContent = "Este navegador no deja copiar: selecciona el texto a mano."; }
+      });
+      if (mismo) $(`${clave}-ir`).addEventListener("click", () => {
+        Object.assign(estadoEjec(`ej-${sector}-${grupo}`), { periodo: j.ir.periodo, comparar: j.ir.comparar, nivel: j.ir.nivel });
+        pestana[grupo + id] = "Cuadros"; mostrar();
+      });
+    };
+    async function preguntar() {
+      st.q = $(`${clave}-q`).value.trim();
+      salida.innerHTML = '<div class="loading"><span class="spin"></span>Buscando la respuesta…</div>';
+      try { st.res = await api(`/v1/fiscal/consulta?${new URLSearchParams({ q: st.q, departamento: r.cod, sector })}`); pintar(st.res); }
+      catch (err) { salida.innerHTML = `<div class="err-box"><b>No se pudo responder</b><span>${esc(err.message)}</span></div>`; }
+    }
+    $(`${clave}-f`).addEventListener("submit", (ev) => { ev.preventDefault(); preguntar(); });
+    if (st.res) pintar(st.res);
+    else { try { pintar(await api(`/v1/fiscal/consulta?${new URLSearchParams({ q: "", departamento: r.cod, sector })}`)); } catch (err) { /* sin ejemplos: igual se puede preguntar */ } }
+  }
+
   async function contrasteMEF(sector, r, caja) {
     try {
       const llave = `${sector}-${r.cod}`;            // se pide una sola vez; cambiar nivel, año o meses solo vuelve a dibujar
@@ -1930,6 +1972,7 @@
     else if (t === "Resumen Export") panel = '<div id="resumen-sunat"></div>';
     else if (t === "Resumen Import") panel = '<div id="resumen-sunat" data-flujo="impo"></div>';
     else if (t === "Contraste") panel = `<div id="contraste" data-sector="${id}"></div>`;
+    else if (t === "Consultar") panel = `<div id="consulta-fiscal" data-sector="${id}"></div>`;
     else if (t === "ESTAD" && s.cuadros === "ejecucion") panel = `<div id="estad-fiscal" data-sector="${id}"></div>`;
     else if (t === "Cuadros") panel = s.cuadros === "manufactura" ? '<div id="cuadros-manu"></div>' : s.cuadros === "empleo" ? '<div id="cuadros-empleo"></div>' : s.cuadros === "hidrocarburos" ? '<div id="cuadros-hidro"></div>'
       : `<div class="caja"><h3>Cuadros para la síntesis de ${esc(r.nombre)}</h3><p>Se generarán aquí, con el formato del informe.</p><div class="scroll"><table><tr><th>Cuadro</th><th>Estado</th></tr>${s.cuadros.map((c) => `<tr><td>${esc(c)}</td><td><span class="chip falta">pronto</span></td></tr>`).join("")}</table></div></div>`;
@@ -2186,6 +2229,7 @@
     if ($("resumen-ejec")) resumenEjecutivo(REG[grupo], $("resumen-ejec"));
     if ($("drae-graf")) graficosDRAE(REG[grupo], $("drae-graf"));
     if ($("contraste")) contrasteMEF($("contraste").dataset.sector, REG[grupo], $("contraste"));
+    if ($("consulta-fiscal")) consultaFiscal($("consulta-fiscal").dataset.sector, REG[grupo], $("consulta-fiscal"));
     if ($("estad-fiscal")) estadFiscal(REG[grupo], $("estad-fiscal"), $("estad-fiscal").dataset.sector);
     window.scrollTo(0, 0);
   }
