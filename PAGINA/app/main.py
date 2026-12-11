@@ -987,6 +987,16 @@ def _consulta_fiscal(inv, q, departamento, sector):
     if inv and not compartir.depto_ok(inv["permisos"], sec, d):
         raise HTTPException(403, "Esa consulta no está incluida en el acceso que recibiste.")
     region = _ejecucion(d, "", "")
+    if p["tema"] == "proyectos":
+        j = proyectos(d, "")
+        if not j.get("proyectos"):
+            return {"respuesta": None, "aviso": f"Todavía no se consultaron los proyectos de {region}: se consultan solos al terminar cada corrida del scraper del MEF.",
+                    "correcciones": corr, "sugerencias": consulta.sugerencias("inversion")}
+        t_q, _ = consulta.corregir(q)
+        sentido = "cayo" if re.search(r"\bcayo\b", t_q) else "crecio" if re.search(r"\bcrecio\b", t_q) else None
+        r = consulta.responder_proyectos(j, region, p["nivel"], sentido)
+        return {"respuesta": r, "correcciones": corr, "sugerencias": consulta.sugerencias("inversion"),
+                "ir": {"departamento": d, "sector": "inversion", "periodo": j["periodo"], "comparar": "", "nivel": p["nivel"] or "", "pestana": "Proyectos"}}
     niveles = list(NIVELES.values())
     ipc.refrescar()
     if sec == "gasto":
