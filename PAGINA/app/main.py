@@ -1048,6 +1048,39 @@ def _consulta_fiscal(inv, q, departamento, sector):
         c = ejecucion.cuadros(sec, panel, pim, ipc.serie(), f"{periodo // 100}-{periodo % 100:02d}", str(comparar) if comparar else None, p["nivel"])
     except ValueError as e:
         return {"respuesta": None, "aviso": str(e), "correcciones": corr, "sugerencias": consulta.sugerencias(sec)}
+    t_q, _ = consulta.corregir(q)
+    eje = asistente._eje(t_q)
+    if eje:
+        # «¿qué región invierte más?»: el mismo periodo en cada región; «¿en qué mes se invirtió más?»: cada mes del año
+        p["sentido"] = "menos" if re.search(r"\b(menos|menor|peor|minimo)\b", t_q) and not re.search(r"\b(mas|mayor|mejor)\b", t_q) else "mas"
+        p["por_var"] = bool(re.search(r"\b(crecio|cayo|vario|variacion|aumento|subio)\b", t_q))
+        datos = []
+        if eje == "region":
+            for dx in ("16", "22", "25"):
+                if inv and not compartir.depto_ok(inv["permisos"], sec, dx):
+                    continue
+                try:
+                    px = panel if dx == d else (ejecucion.panel_gasto(db.leer("gasto-dev-generica", [dx], niveles, "1990-01", "2100-12"))
+                                                if sec == "gasto" else _panel_inversion(dx))
+                    if px.empty or periodo not in set(px["P"]):
+                        continue
+                    pimx = pim if dx == d or sec == "gasto" else ejecucion.panel_pim(db.leer("inv-pim-funcion", [dx], niveles, "1990-01", "2100-12"))
+                    cx = c if dx == d else ejecucion.cuadros(sec, px, pimx, ipc.serie(), c["periodo"], str(c["comparar"]), p["nivel"])
+                except (ValueError, KeyError):
+                    continue
+                datos.append((_ejecucion(dx, "", ""), cx))
+            r = consulta.responder_regiones(p, datos, c)
+        else:
+            anio = periodo // 100
+            for x in [y for y in hay if y // 100 == anio]:
+                try:
+                    cx = c if x == periodo else ejecucion.cuadros(sec, panel, pim, ipc.serie(), f"{anio}-{x % 100:02d}", None, p["nivel"])
+                except ValueError:
+                    continue
+                datos.append((x % 100, cx))
+            r = consulta.responder_meses(p, datos, region, anio)
+        return {"respuesta": r, "correcciones": corr, "sugerencias": consulta.sugerencias(sec),
+                "ir": {"departamento": d, "sector": sec, "periodo": c["periodo"], "comparar": str(c["comparar"]), "nivel": c["nivel"] or ""}}
     v = ejecucion.variaciones(panel, _panel_muni(d), c["periodo"], str(c["comparar"])) if p["tema"] == "variaciones" else None
     serie = None
     if p["ultimos"] and p["tema"] is None:
