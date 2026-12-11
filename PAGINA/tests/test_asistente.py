@@ -86,3 +86,48 @@ def test_frases_libres(cliente):  # noqa: F811
     assert j["respuesta"]["entendido"]["periodo"] == "Abril 2025" and "No encontré" not in _texto(j)
     assert _preguntar(cliente, "como esta la chamba en comercio")["respuesta"]["entendido"]["detalle"] == "Comercio"
     assert _preguntar(cliente, "cuanto se exportó de madera")["respuesta"]["entendido"]["detalle"] == "Maderas y sus manufacturas"
+
+
+def test_preguntas_reales_de_exportaciones(cliente):  # noqa: F811
+    """Frases completas como las escriben los usuarios (la primera, tal cual llegó: «Cuán», sin tilde en «ultimo»)."""
+    _cargar(cliente)
+    # el producto más exportado: la fila de detalle más grande, no «Productos tradicionales»
+    for q in ["Cuán fue el producto más exportado en el ultimo mes?", "cual es el principal producto de exportacion de loreto",
+              "que es lo que mas exporta loreto"]:
+        j = _preguntar(cliente, q, "expo")
+        t = _texto(j)
+        assert j["respuesta"]["entendido"]["tema"] == "Ranking", q
+        assert t.startswith("El producto más exportado de Loreto") and "Petróleo crudo y derivados" in t and "% del total" in t, (q, t)
+        assert j["correcciones"] == [], (q, j["correcciones"])           # «producto», «principal» y «cuán» no son errores
+    # varios: una lista numerada
+    j = _preguntar(cliente, "cuales son los 3 productos que mas se exportan", "expo")
+    items = [p for p in j["respuesta"]["parrafos"] if p[0].get("li") == "ol"]
+    assert len(items) == 3 and items[0][0]["t"] == "Petróleo crudo y derivados"
+    assert "menos exportado" in _texto(_preguntar(cliente, "cual es el producto menos exportado", "expo"))
+    # cuánto pesa una fila en el total; «petróleo» en la página de exportaciones es el petróleo exportado
+    for q in ["que porcentaje del total es el petroleo", "que tanto pesa el petroleo en las exportaciones"]:
+        j = _preguntar(cliente, q, "expo")
+        assert j["respuesta"]["entendido"]["sector"] == "Exportaciones" and _texto(j).startswith("Representa el "), q
+    # «en lo que va del año» es el acumulado; «pescado» es la fila «Pesqueros»; «agroexportaciones», la de agropecuarios
+    assert _texto(_preguntar(cliente, "cuanto se exporto en lo que va del año", "expo")).startswith("Las exportaciones de Loreto de enero a")
+    assert _preguntar(cliente, "cuanto se exporta de pescado", "expo")["respuesta"]["entendido"]["detalle"] == "Pesqueros"
+    assert _preguntar(cliente, "como van las agroexportaciones", "expo")["respuesta"]["entendido"]["detalle"] == "Agropecuarios"
+    # sin notas de más
+    for q in ["a cuanto ascienden las exportaciones de Loreto", "cuantos millones de dolares se exportaron"]:
+        assert "No encontré" not in _texto(_preguntar(cliente, q, "expo")), q
+
+
+def test_lo_que_mas_pesa_en_otros_sectores(cliente):  # noqa: F811
+    _cargar(cliente)
+    assert "El lote con más producción de petróleo de Loreto" in _texto(_preguntar(cliente, "cual es el lote que mas produce", "hidro"))
+    assert "no tiene producción de gas natural" in _texto(_preguntar(cliente, "que lote produce mas gas", "hidro"))
+    t = _texto(_preguntar(cliente, "cual es la especie mas pescada", "pesca"))
+    assert t.startswith("La especie más desembarcada de Loreto") and "Estado" not in t
+    t = _texto(_preguntar(cliente, "en que rama hay mas empleo", "empleo"))
+    assert t.startswith("La rama con más trabajadores de Loreto")
+    assert "con menos trabajadores" in _texto(_preguntar(cliente, "que rama genera menos empleo", "empleo"))
+    # en manufactura el índice no compara tamaños: lo explica y da lo que más creció
+    t = _texto(_preguntar(cliente, "que rama produce mas", "manu"))
+    assert "no dice cuál produce más" in t and "Mayores aumentos" in t
+    # la participación de una rama en el total
+    assert "Representa el " in _texto(_preguntar(cliente, "cuantos trabajadores hay en comercio", "empleo"))

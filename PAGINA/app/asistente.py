@@ -52,13 +52,27 @@ _NO_FILA = {"de", "del", "la", "las", "los", "el", "en", "y", "o", "a", "al", "q
             "cayo", "crecio", "creció", "datos", "dato", "cifra", "cifras", "lo", "va", "hasta", "desde", "entre", "su", "sus",
             "muestrame", "dime", "explica", "explican", "nivel", "niveles", "cuadro", "cuadros", "volumen", "fisico", "indice",
             "millones", "miles", "toneladas", "barriles", "trabajadores", "fob", "us", "soles", "ventas", "exterior", "ultimos",
-            "ultimas", "ultimo", "meses", "trimestre", "semestre", "tres", "cuatro", "cinco", "seis"}
+            "ultimas", "ultimo", "meses", "trimestre", "semestre", "tres", "cuatro", "cinco", "seis", "dolares", "dolar",
+            "asciende", "ascienden", "ascendio", "formal", "formalmente", "monto", "valor", "total", "recibio", "genera",
+            "generan", "estan", "esta", "van", "fueron", "dame", "porcentaje", "participacion", "representa", "representan",
+            "pesa", "peso", "tanto", "producto", "productos", "principal", "lote", "rama", "especie", "rubro", "menos"}
 
 
-def sector_de(texto):
-    """El sector que nombra la pregunta («fiscal» para gasto o inversión) o None."""
+# palabras que nombran de verdad el sector (no solo un producto suyo): en la página de exportaciones, «petróleo» es la
+# fila del petróleo exportado; «producción de petróleo» o «Lote 95» ya son hidrocarburos
+_FUERTE = {"hidro": r"\b(hidrocarburos?|produccion|produjo|barriles|lotes?|canon|sobrecanon|fiscalizada|lgn)\b",
+           "pesca": r"\b(pesca|pesquer\w*|desembarques?|acuicultura)\b",
+           "manu": r"\b(manufactur\w*|ivf|industria\w*|refinacion|fabricacion)\b"}
+
+
+def sector_de(texto, pagina=None):
+    """El sector que nombra la pregunta («fiscal» para gasto o inversión) o None. pagina: el sector abierto; si es
+    exportaciones o importaciones y la pregunta solo nombra un producto de otro sector («el petróleo»), se queda en él."""
     t, _ = corregir(texto)
-    return next((s for s, r in REGLAS if re.search(r, t)), None)
+    s = next((s for s, r in REGLAS if re.search(r, t)), None)
+    if pagina in ("expo", "impo") and s in _FUERTE and not re.search(_FUERTE[s], t):
+        return pagina
+    return s
 
 
 def _bonito(nombre):
@@ -130,10 +144,18 @@ def filas(sector, c):
     return out, {"anio": a, "comparar": b, "mes": int(c["periodo"][5:]), "dec": c.get("dec")}
 
 
+# cómo se nombra una fila en la calle y cómo se llama en el cuadro («pescado» es la fila «Pesqueros» de exportaciones)
+_SINON_FILA = {"pesca": "pesqueros", "pescado": "pesqueros", "pescados": "pesqueros", "peces": "pesqueros",
+               "agricola": "agropecuarios", "agricolas": "agropecuarios", "agropecuario": "agropecuarios",
+               "madera": "maderas", "animal": "animales", "mineria": "mineros", "minerales": "mineros", "oro": "mineros",
+               "textil": "textiles", "quimico": "quimicos", "petroleo": "petroleo", "combustibles": "petroleo"}
+
+
 def buscar(palabras, lista):
     """La fila que nombra la pregunta, o None. Cada palabra que coincide suma 1 (½ si es de las que nombran el cuadro
     entero); cada palabra de la fila que la pregunta no dice resta un poco, para preferir la fila más justa
     («manufactura primaria» no es «manufactura no primaria»)."""
+    palabras = list(palabras) + [_SINON_FILA[w] for w in palabras if w in _SINON_FILA and _SINON_FILA[w] not in palabras]
     mejor, puntos = None, 0.0
     for f in lista:
         p = 0.0
@@ -192,15 +214,27 @@ def responder(q, sector, c, region, serie=None):
     if f is None:
         sueltas = [w for w in palabras if w not in _NO_FILA and w not in _CONOCIDAS and len(w) >= 4 and not w.isdigit()]
         f = next((x for x in lista if x["total"]), lista[0])
-        if sueltas and q["tema"] != "variaciones":
+        if sueltas and q["tema"] not in ("variaciones", "ranking"):
             no_hallado = " ".join(sueltas)
     par = []
-    if q["tema"] == "variaciones":
+    if q["tema"] == "ranking" and sector == "manu":
+        # el índice de cada rama no se compara con el de otra (base 100 cada una): lo que más creció
+        par.append([{"t": "El índice de cada rama no mide su tamaño (cada una tiene base 100), así que no dice cuál produce más. "
+                          "Esto es lo que más creció o cayó:"}])
+        q = {**q, "tema": "variaciones"}
+    if q["tema"] == "ranking":
+        par += _ranking(q, lista, per, region, sector, dec)
+    elif q["tema"] == "variaciones":
         par += _variaciones(lista, q["vista"], per, region, sector)
     elif serie and len(serie) > 1:
         par += _ultimos(f, serie, region, dec)
     else:
         par += _parrafos(f, per, region, q["vista"], dec)
+        if (cuota := _cuota(f, lista, per, region, q["vista"], dec)):
+            if q["tema"] == "participacion":
+                par.insert(0, cuota)
+            else:
+                par.append(cuota)
         if f["total"] and sector == "hidro":                        # los otros productos (gas natural, LGN)
             for x in lista:
                 if x.get("principal") and x is not f:
@@ -214,7 +248,8 @@ def responder(q, sector, c, region, serie=None):
     if sector == "hidro" and c.get("parcial"):
         par.append([{"t": "El último mes es parcial: la suma de la producción diaria aún no cubre el mes entero."}])
     entendido = {"departamento": region, "sector": NOMBRE[sector], "periodo": f"{MESES[m - 1]} {a}", "comparar": str(b),
-                 "detalle": None if f["total"] or q["tema"] == "variaciones" else f["nombre"], "tema": "Principales variaciones" if q["tema"] == "variaciones" else None}
+                 "detalle": None if f["total"] or q["tema"] in ("variaciones", "ranking") else f["nombre"],
+                 "tema": {"variaciones": "Principales variaciones", "ranking": "Ranking", "participacion": "Participación"}.get(q["tema"])}
     return {"parrafos": par, "entendido": entendido}
 
 
@@ -255,6 +290,9 @@ def _parrafos(f, per, region, vista, dec):
         if f.get("mes_a") is not None:
             out.append([{"t": f"Solo en {cn['titulo_mes'].lower()}: {_valor(f['mes_a'], f, dec)}."}])
         return out
+    for x in ("mes", "acum"):                                           # un cero sin variación es que no hay dato
+        if f.get(f"{x}_b") == 0 and f.get(f"var_{x}") is None:
+            f = {**f, f"{x}_b": None}
     p_mes = [{"t": f"{suj} en {mes} de {a}: "}, {"t": _valor(f["mes_a"], f, dec), "b": True},
              {"t": f", {_var(f['var_mes'])} frente a {mes} de {b} ({_valor(f['mes_b'], f, dec)})." if f["mes_b"] is not None
               else f" (no hay dato de {mes} de {b} para comparar)."}]
@@ -279,6 +317,112 @@ def _parrafos(f, per, region, vista, dec):
     if contrib is not None and not f["total"]:
         out.append([{"t": f"Aportó {contrib:+,.1f} puntos porcentuales a la variación del total."}])
     return out
+
+
+def _clave(lista, vista):
+    """«acum» si se pide el acumulado y el cuadro lo tiene; si no, «mes»."""
+    return "acum" if vista == "acumulado" and any(f.get("acum_a") is not None for f in lista) else "mes"
+
+
+def _total_de(f, lista):
+    """La fila de la que f es parte: el total de su producto (hidrocarburos), el desembarque total (pesca) o el total."""
+    if f.get("principal") or f["total"]:
+        return None
+    if ": " in f["nombre"]:                                              # «Petróleo: Lote 95» -> «Petróleo: total»
+        return next((x for x in lista if x["nombre"] == f["nombre"].split(": ")[0] + ": total"), None)
+    antes = lista[:lista.index(f)]
+    cand = [x for x in antes if x["unidad"] == f["unidad"] and (x["total"] or "total" in _norm(x["nombre"]))]
+    return cand[-1] if cand else next((x for x in lista if x["total"] and x["unidad"] == f["unidad"]), None)
+
+
+def _pct(v, t):
+    return v / t * 100 if v is not None and t else None
+
+
+def _cuota(f, lista, per, region, vista, dec):
+    """«Representa el X % de …»: el peso de la fila en su total, en el mes (y en el acumulado)."""
+    tot = _total_de(f, lista)
+    if tot is None or f.get("canon") or f["unidad"] == "índice":
+        return None
+    k = _clave(lista, vista)
+    p = _pct(f.get(f"{k}_a"), tot.get(f"{k}_a"))
+    if p is None:
+        return None
+    mes = MESES[per["mes"] - 1].lower()
+    cuando = f"de enero a {mes} de {per['anio']}" if k == "acum" else f"en {mes} de {per['anio']}"
+    otro = _pct(f.get("acum_a"), tot.get("acum_a")) if k == "mes" else _pct(f.get("mes_a"), tot.get("mes_a"))
+    cola = (f" ({otro:,.1f} % {'de enero a ' + mes if k == 'mes' else 'solo en ' + mes})" if otro is not None else "")
+    de_que = tot["sujeto"].format(r=region) if "{r}" in tot["sujeto"] else tot["sujeto"]
+    de_que = de_que[:1].lower() + de_que[1:] if not de_que[:2].isupper() else de_que
+    if not tot["total"] and "total" in _norm(tot["nombre"]) and ": " not in tot["nombre"]:
+        de_que = "el " + _minus(tot["nombre"])                         # «el desembarque total»
+    return [{"t": "Representa el "}, {"t": f"{p:,.1f} %", "b": True}, {"t": f" de {de_que} de {region} {cuando}{cola}.".replace(" de el ", " del ")}]
+
+
+# lo que nombra cada cuadro al ordenar sus filas: (singular, plural, «más …» singular, «más …» plural)
+_RANK = {"expo": ("producto", "productos", "más exportado", "más exportados"),
+         "impo": ("rubro", "rubros", "más importado", "más importados"),
+         "hidro": ("lote", "lotes", "con más producción", "con más producción"),
+         "pesca": ("especie", "especies", "más desembarcada", "más desembarcadas"),
+         "empleo": ("rama", "ramas", "con más trabajadores", "con más trabajadores")}
+_MENOS = {"más exportado": "menos exportado", "más exportados": "menos exportados", "más importado": "menos importado",
+          "más importados": "menos importados", "con más producción": "con menos producción",
+          "más desembarcada": "menos desembarcada", "más desembarcadas": "menos desembarcadas",
+          "con más trabajadores": "con menos trabajadores"}
+
+
+def _ranking(q, lista, per, region, sector, dec):
+    """«El producto más exportado», «los 3 lotes que más producen», «qué especies se pescan»: las filas de detalle
+    ordenadas por su valor, con su peso en el total."""
+    k = _clave(lista, q["vista"])
+    hojas = [f for f in lista if f["hoja"] and f.get(f"{k}_a") is not None]
+    if sector == "hidro":                                               # los lotes de un solo producto
+        prod = "Gas natural" if "gas" in q["palabras"] else "LGN" if {"lgn", "liquidos"} & set(q["palabras"]) else None
+        prods = [f["nombre"].split(": ")[0] for f in hojas]
+        if prod and not any(p.lower().startswith(prod.lower()) for p in prods):
+            return [[{"t": f"El cuadro de {region} no tiene producción de {prod if prod == 'LGN' else prod.lower()} por lote."}]]
+        prod = next((p for p in prods if prod and p.lower().startswith(prod.lower())), prods[0] if prods else None)
+        hojas = [f for f in hojas if f["nombre"].startswith(f"{prod}: ")]
+    if sector == "pesca":                                               # especies o, si se pide, estados (fresco, seco salado…)
+        estado = "estado" in q["palabras"] or "estados" in q["palabras"]
+        hojas = [f for f in hojas if _norm(f["nombre"]).startswith("estado") == estado]
+    if not hojas:
+        return [[{"t": "Este cuadro no tiene filas de detalle para ordenar."}]]
+    menos = q.get("sentido") == "menos"
+    resto = lambda f: bool(re.match(r"(resto|otros|otras|demas)\b", _norm(f["nombre"])))   # «Resto» va al final
+    hojas = sorted([f for f in hojas if f[f"{k}_a"] > 0 or menos], key=lambda f: (resto(f), -f[f"{k}_a"] if not menos else f[f"{k}_a"]))
+    tot = _total_de(hojas[0], lista)
+    total = tot.get(f"{k}_a") if tot else None
+    uno, varios, mas1, masn = _RANK[sector]
+    if menos:
+        mas1, masn = _MENOS[mas1], _MENOS[masn]
+    mes = MESES[per["mes"] - 1].lower()
+    cuando = f"de enero a {mes} de {per['anio']}" if k == "acum" else f"en {mes} de {per['anio']}"
+    if sector == "hidro":
+        prod = hojas[0]["nombre"].split(": ")[0]
+        mas1 = masn = f"{mas1} de {_minus(prod)}"
+    n = q.get("cuantos")
+
+    def item(f):
+        p = _pct(f[f"{k}_a"], total)
+        nombre = f["nombre"].split(": ")[-1]
+        return [{"t": nombre, "li": "ol"}, {"t": " — "}, {"t": _valor(f[f"{k}_a"], f, dec), "b": True}]\
+            + ([{"t": f" ({p:,.1f} % del total)", "s": True}] if p is not None else [])
+    if n is None or n == 1:
+        f = hojas[0]
+        p = _pct(f[f"{k}_a"], total)
+        out = [[{"t": f"{'El' if uno != 'especie' and uno != 'rama' else 'La'} {uno} {mas1} de {region} {cuando}: "},
+                {"t": f["nombre"].split(": ")[-1], "b": True}, {"t": ", con "}, {"t": _valor(f[f"{k}_a"], f, dec), "b": True},
+                {"t": (f", el {p:,.1f} % del total ({_valor(total, f, dec)})." if p is not None else ".")}]]
+        if n is None and len(hojas) > 1:
+            out.append([{"t": "Le siguen:"}])
+            out += [item(f) for f in hojas[1:4]]
+        return out
+    n = min(n, len(hojas))
+    art = "Las" if uno in ("especie", "rama") else "Los"
+    out = [[{"t": f"{art} {EN_LETRAS.get(n, n) if n < len(hojas) else ''} {varios} {masn} de {region} {cuando}".replace("  ", " ")
+                  + (f" (de {_valor(total, hojas[0], dec)} en total):" if total else ":")}]]
+    return out + [item(f) for f in hojas[:n]]
 
 
 def _variaciones(lista, vista, per, region, sector):
@@ -309,7 +453,19 @@ def _variaciones(lista, vista, per, region, sector):
 
 
 _VARIACIONES = VARIACIONES
-_ACUMULADO = r"\b(acumulad[oa]|en lo que va del ano|al mes de|ene(ro)?\s*-|hasta|enero a)\b"
+_ACUMULADO = (r"\b(acumulad[oa]s?|en lo que va del? (este )?ano|lo que va del? (este )?ano|en lo que va|al mes de|ene(ro)?\s*-|hasta|"
+              r"enero a|a la fecha|hasta ahora|en el ano|este ano|del ano|durante el ano)\b")
+# «el producto más exportado», «lo que más se exporta», «cuál es el lote que más produce», «los 3 principales productos»,
+# «qué productos se exportan»
+_COSAS = r"(productos?|lotes?|especies?|ramas?|rubros?|sector(es)?|actividad(es)?|exportaciones|importaciones|empleador(es)?)"
+_RANKING = (rf"\b(principal(es)?|mayor(es)?|primer[oa]s)\s+{_COSAS}\b"
+            r"|\b(mas|menos)\s+(exporta\w*|importa\w*|vend\w*|pesca\w*|desembarc\w*|produc\w*|emple\w*|trabajador\w*|gente|personal)\b"
+            r"|\b(que|cual(es)?|cuan|lo|quien(es)?)\b(\s+\w+){0,6}?\s+(mas|menos)\b(?!\s+(de|que)\b)"
+            rf"|\b(que|cuales)\s+(son\s+(los|las)\s+)?{_COSAS}\b(?!\s+(de|del)\s)"
+            r"|\btop\s*\d")
+_PLURAL = r"\b(productos|lotes|especies|ramas|rubros|sectores|actividades|principales|mayores)\b"
+_PARTICIPACION = r"\b(porcentaje|participacion|representa\w*|cuota|que parte|que tanto|peso)\b"
+_NUM = {"dos": 2, "tres": 3, "cuatro": 4, "cinco": 5, "seis": 6, "siete": 7, "ocho": 8, "nueve": 9, "diez": 10}
 
 
 def entender(texto, extra=()):
@@ -329,6 +485,18 @@ def entender(texto, extra=()):
         q["anio"] = anios[0]
     if re.search(_VARIACIONES, t):
         q["tema"] = "variaciones"
+    elif re.search(_RANKING, t):
+        q["tema"] = "ranking"
+        q["sentido"] = "menos" if re.search(r"\bmenos\b", t) and not re.search(r"\bmas\b", t) else "mas"
+        m = re.search(r"\b(?:top\s*)?(\d{1,2}|dos|tres|cuatro|cinco|seis|siete|ocho|nueve|diez)\s+(principales|primer[oa]s|mayores|"
+                      r"productos|especies|lotes|ramas|rubros|sectores|actividades)\b|\btop\s*(\d{1,2})\b", t)
+        if m:
+            x = m.group(1) or m.group(3)
+            q["cuantos"] = int(x) if x.isdigit() else _NUM[x]
+        elif re.search(_PLURAL, t):
+            q["cuantos"] = 10                                           # «qué productos se exportan»: todos (hasta 10)
+    elif re.search(_PARTICIPACION, t):
+        q["tema"] = "participacion"
     if re.search(_ACUMULADO, t) or q["vista"]:
         q["vista"] = "acumulado"
     elif re.search(r"\b(en el mes|del mes|mensual|solo el mes)\b", t):

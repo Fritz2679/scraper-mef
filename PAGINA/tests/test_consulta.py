@@ -116,3 +116,17 @@ def test_proyectos_que_explican_la_variacion(datos, monkeypatch):  # noqa: F811
     assert "La mayor caída la explica la función Educación (Gobierno Regional)" in txt(j)
     j = datos.get("/v1/consulta", params={"q": "proyectos de los gobiernos locales"}).json()
     assert "No hay funciones con proyectos consultados" in txt(j)
+
+
+def test_cada_nivel_de_gobierno(datos):  # noqa: F811
+    # «¿Cuánto varió cada nivel de gobierno?»: nacional, regional y local, cada uno con su variación y su peso
+    for q in ["Cuanto varió cada nivel de gobierno?", "inversion por nivel de gobierno", "cuanto invirtio cada gobierno"]:
+        assert consulta.entender(q, "16", "inversion")["tema"] == "niveles", q
+    assert consulta.entender("inversion del gobierno nacional", "16", "inversion")["tema"] is None
+    j = datos.get("/v1/consulta", params={"q": "Cuanto varió cada nivel de gobierno?", "sector": "inversion"}).json()
+    assert j["respuesta"]["entendido"]["tema"] == "Por nivel de gobierno"
+    items = [p for p in j["respuesta"]["parrafos"] if p[0].get("li") == "ul"]
+    assert [p[0]["t"] for p in items[:3]] == ["Gobierno Nacional", "Gobiernos Regionales", "Gobiernos Locales"]
+    assert len(items) == 6 and all("% del total" in p[-1]["t"] for p in items)       # el mes y el acumulado
+    j = datos.get("/v1/consulta", params={"q": "inversion por nivel de gobierno en lo que va del año", "sector": "inversion"}).json()
+    assert len([p for p in j["respuesta"]["parrafos"] if p[0].get("li") == "ul"]) == 3   # solo el acumulado
