@@ -110,8 +110,31 @@ _CONOCIDAS = (_COMUNES | lexico.CONCEPTOS | {w for v in lexico.ABREV.values() fo
 
 
 def _distancia(a, b, tope):
-    """Distancia de Damerau-Levenshtein (cambios, letras de más o de menos y letras vecinas cambiadas de lugar);
-    deja de calcular cuando ya pasa el tope."""
+    """Distancia de Damerau-Levenshtein entre lo escrito (a) y una palabra conocida (b), con el teclado: una letra por la
+    de la tecla vecina («hasto» por «gasto») o una tecla de más junto a la que se quería pulsar («gastop», «kjunin»)
+    cuestan medio error; una letra que falta, una de más lejos de sus vecinas, un cambio lejano o dos letras vecinas
+    cambiadas de lugar cuestan uno. Deja de calcular cuando ya pasa el tope."""
+    if abs(len(a) - len(b)) > tope:
+        return tope + 1
+    previa, actual = None, [float(j) for j in range(len(b) + 1)]
+    for i in range(1, len(a) + 1):
+        x = a[i - 1]
+        # tecla de más: cuesta medio si está junto a la letra anterior o la siguiente de lo escrito
+        de_mas = 0.5 if (i > 1 and vecinas(a[i - 2], x)) or (i < len(a) and vecinas(a[i], x)) else 1.0
+        antes, previa, actual = previa, actual, [actual[0] + de_mas] + [0.0] * len(b)
+        for j in range(1, len(b) + 1):
+            y = b[j - 1]
+            cambio = 0.0 if x == y else 0.5 if vecinas(x, y) else 1.0
+            actual[j] = min(previa[j] + de_mas, actual[j - 1] + 1, previa[j - 1] + cambio)
+            if i > 1 and j > 1 and x == b[j - 2] and a[i - 2] == y:
+                actual[j] = min(actual[j], antes[j - 2] + 1)
+        if min(actual) > tope:
+            return tope + 1
+    return actual[-1]
+
+
+def _distancia_simple(a, b, tope):
+    """La misma distancia sin el teclado (todo error vale uno): para no tomar muchos medios errores como uno solo."""
     if abs(len(a) - len(b)) > tope:
         return tope + 1
     previa, actual = None, list(range(len(b) + 1))
@@ -126,16 +149,98 @@ def _distancia(a, b, tope):
     return actual[-1]
 
 
+vecinas = lexico.vecinas
 _FON = {}
+
+
+def _primera(w, c):
+    """Casi siempre se acierta la primera letra: se exige, para no leer «clima» como «lima». En palabras de 5 letras o más
+    se acepta un error de dedo en ella: tecla vecina («xiciembre»), una de más antes («kjunin»), la primera que falta
+    («etroleo») o las dos primeras cambiadas de lugar («ivnersion»). Devuelve el recargo (0 si coincide) o None."""
+    if c[0] == w[0] or c[:2] == w[1::-1]:
+        return 0.0
+    if len(w) >= 5 and len(c) >= 4 and (vecinas(w[0], c[0]) or c[0] == w[1] or c[1] == w[0]):
+        return 0.25
+    return None
+
+
+def _cerca(w, conocidas):
+    """Las palabras conocidas más cerca de w: (distancia, [palabras]) o (None, [])."""
+    tope = 1 if len(w) <= 5 else 2
+    cerca = []
+    for c in conocidas:
+        if (r := _primera(w, c)) is None:
+            continue
+        d = _distancia(w, c, tope) + r
+        # en palabras cortas, un solo error de verdad; en las largas, hasta uno más si son de dedo
+        if d <= tope and _distancia_simple(w, c, tope + (len(w) >= 8)) <= tope + (len(w) >= 8):
+            cerca.append((d, c))
+    if not cerca:
+        # se escribe como suena («imbercion», «esportasiones», «salú», «ejecusion»): misma pronunciación, o casi
+        fw = lexico.fonetica(w)
+        t2 = tope - 1 if len(fw) <= 5 else tope
+        cerca = [(d, c) for c in conocidas if len(c) >= 4 and _FON.setdefault(c, lexico.fonetica(c))[:1] == fw[:1]
+                 and (d := _distancia_simple(fw, _FON[c], t2)) <= t2]
+    if not cerca:
+        return None, []
+    mejor = min(d for d, _ in cerca)
+    opciones = sorted({c for d, c in cerca if d == mejor})
+    # singular y plural igual de cerca («municipalidade»): da lo mismo, se toma el plural
+    if len(opciones) == 2 and opciones[1] in (opciones[0] + "s", opciones[0] + "es"):
+        opciones = [opciones[1]]
+    return mejor, opciones
+
+
+def _real(w, conocidas):
+    return w in conocidas or w in lexico.CORTAS or w in lexico.ABREV or w.isdigit()
+
+
+def _unir(t, conocidas):
+    """Une los pedazos de una palabra cortada por un espacio o un signo («noviem bre», «inv.ersion», «gas to») y separa
+    del número la palabra pegada a él («noviembre2025»)."""
+    t = re.sub(r"(?<=[a-z])[.,;:'`´\-]+(?=[a-z])", " ", t)
+    t = re.sub(r"\b([a-z]{4,})(\d{4})\b", r"\1 \2", t)
+    t = re.sub(r"\b(\d{4})([a-z]{4,})\b", r"\1 \2", t)
+    toks = re.sub(r"\s+", " ", re.sub(r"[¿?¡!,;:()\"“”«»]", " ", t)).strip().split(" ")
+    out = []
+    i = 0
+    while i < len(toks):
+        a = toks[i]
+        if i + 1 < len(toks) and re.fullmatch(r"[a-z]+", a) and re.fullmatch(r"[a-z]+", toks[i + 1] or "-"):
+            b = toks[i + 1]
+            junta = a + b
+            ra, rb = _real(a, conocidas), _real(b, conocidas)
+            if not (ra and rb) and len(junta) >= 4:
+                if junta in conocidas:
+                    out.append(junta); i += 2; continue
+                # dos pedazos que no son palabras: se unen si juntos son casi una conocida («produ cion»)
+                if not ra and not rb and _cerca(junta, conocidas)[1][:1] and len(_cerca(junta, conocidas)[1]) == 1:
+                    out.append(junta); i += 2; continue
+        out.append(a)
+        i += 1
+    return " ".join(out)
+
+
+def _partir(w, conocidas):
+    """Dos palabras pegadas («inversionde», «gastoloreto», «saludenloreto» no): w = conocida + conocida, o None."""
+    mejor = None
+    for k in range(2, len(w) - 1):
+        a, b = w[:k], w[k:]
+        if _real(a, conocidas) and _real(b, conocidas) and max(len(a), len(b)) >= 4 and not a.isdigit() and not b.isdigit():
+            puntaje = min(len(a), len(b))
+            if mejor is None or puntaje > mejor[0]:
+                mejor = (puntaje, f"{a} {b}")
+    return mejor and mejor[1]
 
 
 def corregir(texto, extra=()):
     """(texto normalizado y corregido, [(lo escrito, lo que se entendió)]). Solo palabras de 4 letras o más que no se
-    conocen; hasta 1 error en palabras de 4 o 5 letras y hasta 2 en las más largas. Si dos palabras conocidas quedan igual
-    de cerca, no se corrige. La primera letra debe coincidir (o las dos primeras, cambiadas de lugar). extra: más palabras
-    conocidas (las filas del cuadro de un sector)."""
+    conocen; hasta 1 error en palabras de 4 o 5 letras y hasta 2 en las más largas (los errores de dedo, ver `_distancia`,
+    cuentan medio). Si dos palabras conocidas quedan igual de cerca, no se corrige. La primera letra debe coincidir, salvo
+    un error de dedo en palabras largas (`_primera`). Antes se unen las palabras cortadas por un espacio o un signo
+    (`_unir`). extra: más palabras conocidas (las filas del cuadro de un sector)."""
     conocidas = _CONOCIDAS | set(extra) if extra else _CONOCIDAS
-    t = lexico.normalizar(texto)
+    t = lexico.normalizar(_unir(re.sub(r"\s+", " ", lexico._norm(texto)).strip(), conocidas))
     cambios = []
 
     def arreglar(m):
@@ -145,30 +250,26 @@ def corregir(texto, extra=()):
         # letras dobles de más («inverssion», «loretto»)
         sin_dobles = re.sub(r"([a-z])\1", r"\1", w)
         if sin_dobles != w and sin_dobles in conocidas:
-            cambios.append((w, sin_dobles))
-            return sin_dobles
+            w2 = lexico.VERBOS.get(sin_dobles, lexico.ABREV.get(sin_dobles, sin_dobles))
+            cambios.append((w, w2))
+            return w2
         # palabras pegadas («deloreto», «enoctubre», «lainversion»)
         for pre in ("del", "de", "en", "la", "el", "los", "las", "al"):
             resto = w[len(pre):]
             if w.startswith(pre) and len(resto) >= 4 and resto in conocidas:
                 cambios.append((w, f"{pre} {resto}"))
                 return f"{pre} {resto}"
-        tope = 1 if len(w) <= 5 else 2
-        # casi siempre se acierta la primera letra: se exige (o las dos primeras cambiadas de lugar), para no leer «clima» como «lima»
-        cerca = [(d, c) for c in conocidas if (c[0] == w[0] or c[:2] == w[1::-1]) and (d := _distancia(w, c, tope)) <= tope]
-        if not cerca:
-            # se escribe como suena («imbercion», «esportasiones», «salú», «ejecusion»): misma pronunciación, o casi
-            fw = lexico.fonetica(w)
-            cerca = [(d, c) for c in conocidas if len(c) >= 4 and _FON.setdefault(c, lexico.fonetica(c))[:1] == fw[:1]
-                     and (d := _distancia(fw, _FON[c], tope - 1 if len(fw) <= 5 else tope)) <= (tope - 1 if len(fw) <= 5 else tope)]
-        if not cerca:
-            return w
-        mejor = min(d for d, _ in cerca)
-        opciones = sorted({c for d, c in cerca if d == mejor})
+        _, opciones = _cerca(w, conocidas)
         if len(opciones) != 1:
+            # dos conocidas sin espacio («inversionregional», «gastoloreto»)
+            if not opciones and (dos := _partir(w, conocidas)):
+                cambios.append((w, dos))
+                return dos
             return w
-        cambios.append((w, opciones[0]))
-        return opciones[0]
+        # lo corregido pasa por el mismo vocabulario que lo bien escrito («invirtip» -> «invirtio» -> «inversion»)
+        w2 = lexico.VERBOS.get(opciones[0], lexico.ABREV.get(opciones[0], opciones[0]))
+        cambios.append((w, w2))
+        return w2
 
     return re.sub(r"[a-z0-9ñ]+", arreglar, t), cambios
 
