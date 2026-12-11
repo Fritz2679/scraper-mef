@@ -23,6 +23,9 @@ _NIVEL_REGLAS = [("E", r"\b(gobierno nacional|nacional|g\.?\s?n\.?|gn|ministerio
 # «¿cuánto varió cada nivel de gobierno?», «inversión por nivel de gobierno», «los tres niveles», «cómo le fue a cada gobierno»
 _POR_NIVEL = (r"\b(cada|por|los tres|todos los|segun|entre los|distintos|diferentes)\s+(nivel(es)?|gobiernos?)\b"
               r"|\bnivel(es)? de gobierno\b|\bnacional,? regional y local\b")
+# «en cada año», «por año», «anual», «evolución», «histórico», «desde 2020», «en los últimos cinco años»
+_POR_ANIO = (r"\b(cada ano|por ano|por anos|anual(es|mente)?|todos los anos|cada uno de los anos|historic\w*|evolucion|"
+             r"a lo largo de los anos|ano (a|por|tras) ano|(ultimos|ultimas) \w+ anos|desde (el )?(ano )?\d{4}|serie anual)\b")
 _INVERSION = r"\b(inversion(es)?|invirti\w*|invert\w*|invierte\w*|obras?|proyectos?|pim|avance|funcion(es)?|capital)\b"
 _GASTO = r"\b(gasto( corriente)?|gast[oóa]\w*|corriente|planillas?|remuneraciones?|sueldos?|pensiones?|bienes y servicios|generica)\b"
 # «principales variaciones», «¿qué creció más?», «¿en qué cayó?» («crecio» y «cayo» son los conceptos de `lexico`: creció,
@@ -370,9 +373,14 @@ def entender(texto, departamento=None, sector=None):
     if q["item"] and not gas and any(w in _FUNCIONES for w in q["item"]) and q["sector"] == "gasto":
         q["sector"] = "inversion"
     q["ultimos"] = ultimos_meses(t)
+    q["por_anio"] = bool(re.search(_POR_ANIO, t))
+    m = re.search(r"\b(ultimos|ultimas) (\w+) anos\b", t)
+    q["ultimos_anios"] = (int(m.group(2)) if m.group(2).isdigit() else _NUMEROS.get(m.group(2))) if m else None
+    if q["por_anio"]:
+        q["ultimos"] = None                                             # «los últimos cinco años» no son meses
     # ¿la pregunta dijo algo que se pueda usar? (si no, se responde con la ayuda en lugar de un total por defecto)
     q["reconocido"] = bool(depto or inv or gas or q["nivel"] or q["mes"] or q["anio"] or q["comparar"] or q["tema"] or q["item"]
-                           or q["vista"] or q["ultimos"] or q["anio_rel"] is not None or q["mes_rel"] or q["bloque"] or re.search(r"\b(total|cuanto|como va|ultimo mes|resumen)\b", t))
+                           or q["vista"] or q["ultimos"] or q["por_anio"] or q["anio_rel"] is not None or q["mes_rel"] or q["bloque"] or re.search(r"\b(total|cuanto|como va|ultimo mes|resumen)\b", t))
     return q
 
 
@@ -527,6 +535,61 @@ def _por_nivel(c, sujeto, region, vista, real):
         acum_b[0][0]["t"] = f"{sujeto} de {region} por nivel de gobierno de enero a {mes} de {a}, frente al mismo periodo de {b}. En total suma "
         return acum_b
     return mes_b + acum_b
+
+
+def responder_anual(q, panel, sector, region, desde=None, hasta=None):
+    """«¿Cuánto representa cada nivel de gobierno en cada año?», «inversión por año»: cada año del panel (soles
+    corrientes), con el peso de cada nivel cuando se pregunta por niveles. El año en curso va hasta su último mes."""
+    inv = sector == "inversion"
+    sujeto = "la inversión pública" if inv else "el gasto corriente no financiero"
+    x = panel.assign(A=panel["P"] // 100, M=panel["P"] % 100)
+    if q.get("nivel"):
+        x = x[x["NIVEL"] == q["nivel"]]
+    anios = sorted(set(x["A"]))
+    if desde:
+        anios = [a for a in anios if a >= desde]
+    if hasta:
+        anios = [a for a in anios if a <= hasta]
+    if q.get("ultimos_anios"):
+        anios = anios[-q["ultimos_anios"]:]
+    if not anios:
+        return {"parrafos": [[{"t": f"No hay datos anuales de {sujeto} de {region} para esos años."}]], "entendido": {"tema": "Por año"}}
+    niveles = q.get("tema") == "niveles" and not q.get("nivel")
+    quien = f" ({NIVELES[q['nivel']].lower()})" if q.get("nivel") else ""
+    out = [[{"t": (f"Participación de cada nivel de gobierno en {sujeto} de {region}, por año" if niveles
+                   else f"{sujeto[:1].upper()}{sujeto[1:]} de {region}{quien}, por año") + " (en soles corrientes):"}]]
+    previo, peso = None, {}
+    for a in anios:
+        y = x[x["A"] == a]
+        meses = sorted(set(y["M"]))
+        tot = y["MONTO"].sum() / 1e6
+        etq = str(a) if meses == list(range(1, 13)) else f"{a} ({MESES_CORTOS[meses[0] - 1].lower()}-{MESES_CORTOS[meses[-1] - 1].lower()})"
+        fila = [{"t": etq, "b": True, "li": "ul"}, {"t": " — "}]
+        if niveles:
+            por = y.groupby("NIVEL")["MONTO"].sum() / 1e6
+            peso[a] = {n: (por.get(n, 0) / tot * 100 if tot else None) for n in NIVELES}
+            fila.append({"t": " · ".join(f"{CORTO[n]} {_num(peso[a][n])} %" for n in NIVELES if peso[a][n] is not None)})
+            fila.append({"t": f" (total S/ {_num(tot)} millones)", "s": True})
+        else:
+            fila.append({"t": f"S/ {_num(tot)} millones", "b": True})
+            if previo and len(meses) == 12 and previo[1] == 12:
+                fila.append({"t": f" ({(tot / previo[0] - 1) * 100:+,.1f} % nominal)", "s": True})
+        previo = (tot, len(meses))
+        out.append(fila)
+    if niveles and len(anios) > 1:
+        ult, pri = anios[-1], anios[0]
+        mayor = lambda a: max(NIVELES, key=lambda n: peso[a][n] or 0)
+        frase = f"En {ult}, el mayor peso lo tienen los {NIVELES[mayor(ult)].lower()} ({_num(peso[ult][mayor(ult)])} %)" \
+            if mayor(ult) != "E" else f"En {ult}, el mayor peso lo tiene el gobierno nacional ({_num(peso[ult]['E'])} %)"
+        if mayor(pri) != mayor(ult):
+            frase += f"; en {pri} eran {'los ' + NIVELES[mayor(pri)].lower() if mayor(pri) != 'E' else 'el gobierno nacional'} ({_num(peso[pri][mayor(pri)])} %)"
+        out.append([{"t": frase + ". G.N.: Gobierno Nacional; G.R.: Gobiernos Regionales; G.L.: Gobiernos Locales."}])
+    elif niveles:
+        out.append([{"t": "G.N.: Gobierno Nacional; G.R.: Gobiernos Regionales; G.L.: Gobiernos Locales."}])
+    return {"parrafos": out, "entendido": {"departamento": region, "sector": "Inversión pública" if inv else "Gasto corriente no financiero",
+                                           "periodo": f"{anios[0]}-{anios[-1]}" if len(anios) > 1 else str(anios[0]),
+                                           "nivel": NIVELES[q["nivel"]] if q.get("nivel") else "Los tres niveles",
+                                           "tema": "Por nivel y año" if niveles else "Por año"}}
 
 
 def _variaciones(v, vista, nivel):

@@ -1025,6 +1025,14 @@ def _consulta_fiscal(inv, q, departamento, sector):
                 "correcciones": corr, "sugerencias": consulta.sugerencias(sec)}
     hay = sorted(set(panel["P"]))
     ultimo = hay[-1]
+    if p.get("por_anio") and p["tema"] in (None, "niveles") and not p["item"]:
+        # «en cada año», «por año», «desde 2020»: los años del panel
+        anios = [a for a in re.findall(r"\b(20\d{2}|19\d{2})\b", consulta.corregir(q)[0])]
+        desde = int(min(anios)) if anios else None
+        hasta = int(max(anios)) if len(anios) > 1 else None
+        r = consulta.responder_anual(p, panel, sec, region, desde, hasta)
+        return {"respuesta": r, "correcciones": corr, "sugerencias": consulta.sugerencias(sec),
+                "ir": {"departamento": d, "sector": sec, "periodo": f"{ultimo // 100}-{ultimo % 100:02d}", "comparar": "", "nivel": p["nivel"] or ""}}
     consulta.aplicar_tiempo(p, ultimo)
     anio = p["anio"] or (ultimo // 100 if not p["mes"] or p["mes"] <= ultimo % 100 else ultimo // 100 - 1)
     mes = p["mes"] or (12 if anio < ultimo // 100 else ultimo % 100)

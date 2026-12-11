@@ -130,3 +130,24 @@ def test_cada_nivel_de_gobierno(datos):  # noqa: F811
     assert len(items) == 6 and all("% del total" in p[-1]["t"] for p in items)       # el mes y el acumulado
     j = datos.get("/v1/consulta", params={"q": "inversion por nivel de gobierno en lo que va del año", "sector": "inversion"}).json()
     assert len([p for p in j["respuesta"]["parrafos"] if p[0].get("li") == "ul"]) == 3   # solo el acumulado
+
+
+def test_cada_nivel_en_cada_anio(datos):  # noqa: F811
+    # la pregunta del usuario: el peso de cada nivel de gobierno, año por año
+    q = "Cuanto representa la inversión de cada nivel de gobierno como porcentaje del total de la inversión en cada año?"
+    p = consulta.entender(q, "16", "inversion")
+    assert p["tema"] == "niveles" and p["por_anio"]
+    j = datos.get("/v1/consulta", params={"q": q, "sector": "inversion"}).json()
+    assert j["respuesta"]["entendido"]["tema"] == "Por nivel y año"
+    items = [p for p in j["respuesta"]["parrafos"] if p[0].get("li") == "ul"]
+    assert len(items) >= 1 and all("G.N." in p[2]["t"] and "G.R." in p[2]["t"] and "G.L." in p[2]["t"] for p in items)
+    # cada año suma 100 %
+    import re as _re
+    for p in items:
+        assert abs(sum(float(x) for x in _re.findall(r"([\d.]+) %", p[2]["t"])) - 100) < 0.3
+    # sin niveles: el total de cada año
+    j = datos.get("/v1/consulta", params={"q": "inversion por año", "sector": "inversion"}).json()
+    assert j["respuesta"]["entendido"]["tema"] == "Por año"
+    # «los últimos tres meses» siguen siendo meses
+    assert consulta.entender("inversion de los ultimos tres meses", "16", "inversion")["ultimos"] == 3
+    assert consulta.entender("inversion de los ultimos tres años", "16", "inversion")["ultimos_anios"] == 3
