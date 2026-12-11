@@ -2,7 +2,7 @@
 # La base de datos es Postgres en Neon: su cadena de conexión se pega en DATABASE_URL al crear el servicio.
 services:
   - type: web
-    name: estudios-bcrp-iqt
+    name: dee-bcrp-iquitos
     runtime: docker
     rootDir: PAGINA        # el Dockerfile y el contexto de Docker son los de esta carpeta (valor por defecto)
     plan: starter
