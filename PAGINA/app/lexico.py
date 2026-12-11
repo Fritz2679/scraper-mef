@@ -89,6 +89,8 @@ ABREV = {
     "petro": "petroleo", "oro negro": "petroleo", "colegios": "colegios", "pistas": "carreteras", "pista": "carreteras",
     "puestos de trabajo": "empleo", "trabajo formal": "empleo", "planilla privada": "empleo",
     "ano": "ano", "anio": "ano", "anho": "ano", "anios": "anos", "año": "ano",
+    "agroexportaciones": "exportaciones agropecuario", "agroexportacion": "exportaciones agropecuario", "agro": "agropecuario",
+    "agroindustria": "agropecuario", "maderas": "madera", "madereras": "madera", "madereros": "madera",
 }
 _ABREV_MULTI = sorted((k for k in ABREV if " " in k), key=len, reverse=True)
 
@@ -150,7 +152,8 @@ def normalizar(texto):
     t = re.sub(r"\bs/\.?\s*", "soles ", t)
     for k in _ABREV_MULTI:
         t = re.sub(rf"\b{re.escape(k)}\b", ABREV[k], t)
-    t = re.sub(r"\b(se|le|les|lo|la|nos)\s+(?=\w+(aron|ieron|io|o|an|en|a|e|ado|ido)\b)", "", t)   # «se gastó» -> «gastó»
+    t = re.sub(r"\b(se|le|les|lo|la|nos)\s+(?!(que|cual|cuales|como|de|del|el|la|las|los|mas|me|te|se|nos|una|uno|ese|esa|este|esta)\b)"
+               r"(?=\w+(aron|ieron|io|o|an|en|a|e|ado|ido)\b)", "", t)          # no «lo que va»   # «se gastó» -> «gastó»
     t = _tiempo(t)
 
     def palabra(m):
@@ -217,5 +220,5 @@ COMUNES = {"primer", "primero", "primera", "segundo", "segunda", "tercer", "terc
            "quisiera", "saber", "ver", "mostrar", "muestra", "muestrame", "explicar", "explicame", "dinero", "monto", "montos",
            "obra", "obras", "ultimo", "ultima", "ultimos", "ultimas", "nuevo", "nueva", "mismo", "misma", "otro", "otra",
            "otros", "otras", "mayor", "menor", "menos", "total", "totales", "parte", "partes", "nivel", "niveles", "puente",
-           "puentes", "proyecto", "importe", "importes", "importa", "camino", "caminos", "cambio", "cambios", "tipo", "clima", "lluvia", "rural", "rurales", "precio", "precios", "deuda", "impuestos", "descargar"}
+           "puentes", "proyecto", "producto", "principal", "cuan", "especie", "acumuladas", "acumulados", "representa", "representan", "porcentaje", "participacion", "pesa", "pesan", "peso", "genera", "generan", "generado", "recibio", "recibe", "reciben", "ascienden", "asciende", "variaron", "vario", "variado", "dolares", "formalmente", "importe", "importes", "importa", "camino", "caminos", "cambio", "cambios", "tipo", "clima", "lluvia", "rural", "rurales", "precio", "precios", "deuda", "impuestos", "descargar"}
 CONCEPTOS = set(_CONCEPTOS) | COMUNES | {"monto", "porque", "tambien", "municipalidad", "municipalidades", "carreteras", "colegios"}

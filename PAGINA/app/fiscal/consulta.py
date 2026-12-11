@@ -20,6 +20,9 @@ _MES_PALABRA = {"enero": 1, "febrero": 2, "marzo": 3, "abril": 4, "mayo": 5, "ju
 _NIVEL_REGLAS = [("E", r"\b(gobierno nacional|nacional|g\.?\s?n\.?|gn|ministerios?)\b"),
                  ("R", r"\b(gobiernos? regional(es)?|regional|g\.?\s?r\.?|gr|gore)\b"),
                  ("M", r"\b(gobiernos? locales?|locales?|municipal(es|idad|idades)?|g\.?\s?l\.?|gl|alcaldias?)\b")]
+# «¿cuánto varió cada nivel de gobierno?», «inversión por nivel de gobierno», «los tres niveles», «cómo le fue a cada gobierno»
+_POR_NIVEL = (r"\b(cada|por|los tres|todos los|segun|entre los|distintos|diferentes)\s+(nivel(es)?|gobiernos?)\b"
+              r"|\bnivel(es)? de gobierno\b|\bnacional,? regional y local\b")
 _INVERSION = r"\b(inversion(es)?|invirti\w*|invert\w*|invierte\w*|obras?|proyectos?|pim|avance|funcion(es)?|capital)\b"
 _GASTO = r"\b(gasto( corriente)?|gast[oóa]\w*|corriente|planillas?|remuneraciones?|sueldos?|pensiones?|bienes y servicios|generica)\b"
 # «principales variaciones», «¿qué creció más?», «¿en qué cayó?» («crecio» y «cayo» son los conceptos de `lexico`: creció,
@@ -112,8 +115,8 @@ _CONOCIDAS = (_COMUNES | lexico.CONCEPTOS | {w for v in lexico.ABREV.values() fo
 def _distancia(a, b, tope):
     """Distancia de Damerau-Levenshtein entre lo escrito (a) y una palabra conocida (b), con el teclado: una letra por la
     de la tecla vecina («hasto» por «gasto») o una tecla de más junto a la que se quería pulsar («gastop», «kjunin»)
-    cuestan medio error; una letra que falta, una de más lejos de sus vecinas, un cambio lejano o dos letras vecinas
-    cambiadas de lugar cuestan uno. Deja de calcular cuando ya pasa el tope."""
+    cuestan medio error; dos letras vecinas cambiadas de lugar, tres cuartos; una letra que falta, una de más lejos de
+    sus vecinas o un cambio lejano cuestan uno. Deja de calcular cuando ya pasa el tope."""
     if abs(len(a) - len(b)) > tope:
         return tope + 1
     previa, actual = None, [float(j) for j in range(len(b) + 1)]
@@ -127,7 +130,7 @@ def _distancia(a, b, tope):
             cambio = 0.0 if x == y else 0.5 if vecinas(x, y) else 1.0
             actual[j] = min(previa[j] + de_mas, actual[j - 1] + 1, previa[j - 1] + cambio)
             if i > 1 and j > 1 and x == b[j - 2] and a[i - 2] == y:
-                actual[j] = min(actual[j], antes[j - 2] + 1)
+                actual[j] = min(actual[j], antes[j - 2] + 0.75)        # dos letras cambiadas de lugar: muy común al tipear rápido
         if min(actual) > tope:
             return tope + 1
     return actual[-1]
@@ -355,6 +358,8 @@ def entender(texto, departamento=None, sector=None):
     elif re.search(_AVANCE, t):
         q["tema"] = "avance"
         q["sector"] = "inversion"
+    elif q["nivel"] is None and re.search(_POR_NIVEL, t):
+        q["tema"] = "niveles"
     if re.search(_ACUMULADO, t) or q["vista"]:
         q["vista"] = "acumulado"
     elif re.search(r"\b(en el mes|del mes|mensual|solo el mes)\b", t):
@@ -460,7 +465,9 @@ def responder(q, c, region, v=None, serie=None):
              {"t": f" en {mes} de {a}, {_var(vm, real)} respecto a {mes} de {b} (S/ {_num(fila['mes_b'])} millones)."}]
     acum_p = [{"t": f"En el acumulado de enero a {mes} de {a} suma "}, {"t": f"S/ {_num(fila['acum_a'])} millones", "b": True},
               {"t": f", {_var(va, real)} frente al mismo periodo de {b} (S/ {_num(fila['acum_b'])} millones)."}]
-    if serie and len(serie) > 1:
+    if q.get("tema") == "niveles" and not c["nivel"] and not item:
+        parrafos += _por_nivel(c, sujeto, region, q.get("vista"), real)
+    elif serie and len(serie) > 1:
         parrafos += _ultimos(serie, f"{que} ({quien})", real)
         parrafos.append([{"t": f"En el acumulado de enero a {mes} de {a}: S/ {_num(fila['acum_a'])} millones ({_var(va, real)})."}])
     elif q.get("vista") == "acumulado":
@@ -469,7 +476,7 @@ def responder(q, c, region, v=None, serie=None):
         parrafos += [acum_p, [{"t": f"Solo en {mes} de {a}: S/ {_num(fila['mes_a'])} millones ({_var(vm, real)})."}]]
     else:
         parrafos += [mes_p, acum_p]
-    if inv and fila.get("pim") is not None:
+    if inv and fila.get("pim") is not None and q.get("tema") != "niveles":
         parejo = round(int(c["periodo"][5:]) / 12 * 100, 1)
         av = fila.get("avance")
         juicio = "" if av is None else " por encima del" if av > parejo + 2 else " por debajo del" if av < parejo - 2 else " cerca del"
@@ -477,7 +484,7 @@ def responder(q, c, region, v=None, serie=None):
                          {"t": f"{_num(av)} %", "b": True},
                          {"t": f",{juicio} ritmo parejo ({_num(parejo)} %)" if juicio else ""},
                          {"t": f"; a {mes} de {b} era {_num(fila.get('avance_b'))} %." if fila.get("avance_b") is not None else "."}])
-    if not inv and not c["nivel"] and not item:
+    if not inv and not c["nivel"] and not item and q.get("tema") != "niveles":
         partes = ", ".join(f"{p['nivel']} {_num(p['pct'])} %" for p in c["participacion"])
         parrafos.append([{"t": f"Participación de cada nivel en el acumulado: {partes}."}])
     if item is None and q.get("item") and q["tema"] is None:
@@ -492,8 +499,34 @@ def responder(q, c, region, v=None, serie=None):
         parrafos.append([{"t": "Variación nominal: falta el IPC de Lima de algún mes para deflactar."}])
     entendido = {"departamento": region, "sector": "Inversión pública" if inv else "Gasto corriente no financiero",
                  "periodo": f"{c['titulo_mes']} {a}", "comparar": str(b), "nivel": c["nivel_nombre"] if c["nivel"] else "Los tres niveles",
-                 "detalle": (_nombre_funcion(item["nombre"]) if inv else _sin_codigo(item["nombre"])) if item else None, "tema": {"variaciones": "Principales variaciones", "avance": "Avance del PIM"}.get(q.get("tema"))}
+                 "detalle": (_nombre_funcion(item["nombre"]) if inv else _sin_codigo(item["nombre"])) if item else None, "tema": {"variaciones": "Principales variaciones", "avance": "Avance del PIM", "niveles": "Por nivel de gobierno"}.get(q.get("tema"))}
     return {"parrafos": parrafos, "entendido": entendido}
+
+
+def _por_nivel(c, sujeto, region, vista, real):
+    """Cada nivel de gobierno (nacional, regional, local) en el mes y en el acumulado, con su variación y su peso."""
+    a, b, mes = c["anio"], c["comparar"], c["titulo_mes"].lower()
+    niveles, total = c["niveles"][:3], c["niveles"][-1]
+    nombres = [NIVELES[n] for n in NIVELES]
+
+    def lista(k):
+        out = []
+        for nombre, f in zip(nombres, niveles):
+            v = f.get(f"var_{k}") if real else f.get(f"var_{k}_nominal")
+            pct = f[f"{k}_a"] / total[f"{k}_a"] * 100 if total.get(f"{k}_a") else None
+            out.append([{"t": nombre, "li": "ul"}, {"t": " — "}, {"t": f"S/ {_num(f[f'{k}_a'])} millones", "b": True},
+                        {"t": f", {_var(v, real)}"}] + ([{"t": f" ({_num(pct)} % del total)", "s": True}] if pct is not None else []))
+        return out
+    vt_m = total["var_mes"] if real else total["var_mes_nominal"]
+    vt_a = total["var_acum"] if real else total["var_acum_nominal"]
+    mes_b = [[{"t": f"{sujeto} de {region} por nivel de gobierno en {mes} de {a}, frente a {mes} de {b}. En total sumó "},
+              {"t": f"S/ {_num(total['mes_a'])} millones", "b": True}, {"t": f", {_var(vt_m, real)}:"}]] + lista("mes")
+    acum_b = [[{"t": f"De enero a {mes} de {a}, frente al mismo periodo de {b}. En total suma "},
+               {"t": f"S/ {_num(total['acum_a'])} millones", "b": True}, {"t": f", {_var(vt_a, real)}:"}]] + lista("acum")
+    if vista == "acumulado":
+        acum_b[0][0]["t"] = f"{sujeto} de {region} por nivel de gobierno de enero a {mes} de {a}, frente al mismo periodo de {b}. En total suma "
+        return acum_b
+    return mes_b + acum_b
 
 
 def _variaciones(v, vista, nivel):

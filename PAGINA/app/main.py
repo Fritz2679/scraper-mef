@@ -1077,7 +1077,7 @@ def consulta_sector(request: Request, q: str = Query("", max_length=300), depart
         if sector in ("gasto", "inversion"):
             return _consulta_fiscal(inv, q, departamento, sector)
         return {"respuesta": None, "sugerencias": _sugerencias_sector(sector, departamento, inv)}
-    dicho = asistente.sector_de(q)
+    dicho = asistente.sector_de(q, sector)
     if dicho == "fiscal" or (dicho is None and sector in ("gasto", "inversion")):
         r = _consulta_fiscal(inv, q, departamento, sector if sector in ("gasto", "inversion") else "inversion")
         if r.get("mensaje") and r["mensaje"].startswith("No reconocí") and dicho is None:
