@@ -107,7 +107,7 @@ def test_proyectos_que_explican_la_variacion(datos, monkeypatch):  # noqa: F811
     txt = lambda j: " ".join("".join(x["t"] for x in p) for p in j["respuesta"]["parrafos"])
     # la pregunta del usuario, con «pryecto» mal escrito a propósito
     j = datos.get("/v1/consulta", params={"q": "Cual es el pryecto que explica la mayor variacion en la inversión?", "sector": "inversion"}).json()
-    assert j["correcciones"] == [{"escrito": "pryecto", "entendido": "proyectos"}] and j["ir"]["pestana"] == "Proyectos"
+    assert j["correcciones"] == [{"escrito": "pryecto", "entendido": "proyecto"}] and j["ir"]["pestana"] == "Proyectos"
     assert "La mayor variación la explica la función Transporte y Comunicaciones (Gobierno Nacional): +S/ 450.0 mill." in txt(j)
     # cada proyecto es un renglón de una lista numerada, con el nombre legible
     fila = next(p for p in j["respuesta"]["parrafos"] if p[0].get("li") == "ol")

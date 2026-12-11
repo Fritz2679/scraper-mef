@@ -121,3 +121,63 @@ def test_conjugaciones():
     for forma in ["gasto" + x for x in ("", "s")] + ["gastaron", "gastaba", "gastado", "gastando", "gastara"]:
         assert lexico.normalizar(forma) == "gasto", forma
     assert lexico.normalizar("disminuyó") == "cayo" and lexico.normalizar("se incrementó") == "crecio"
+
+
+# ── errores de dedo: tecla vecina, letra que falta o sobra, letras cambiadas, espacios y signos en medio, tildes, mayúsculas ──
+TIPEO = [
+    ("hasto corriente de loreto", "gasto corriente de loreto"),                     # tecla vecina (h por g)
+    ("forriente", "corriente"),                                                     # tecla vecina en la primera letra
+    ("xiciembre inversion", "diciembre inversion"),
+    ("kjunin inversion", "junin inversion"),                                        # tecla de más antes de la primera
+    ("gastop de loreto", "gasto de loreto"),                                        # tecla de más al final
+    ("invetsion de loreto", "inversion de loreto"),                                 # r por t
+    ("inversion en educaion", "inversion en educacion"),                            # letra que falta
+    ("etroleo de loreto", "petroleo de loreto"),                                    # la primera letra falta
+    ("proyecots que explican la variacion", "proyectos que explican la variacion"),  # letras cambiadas de lugar
+    ("noviem bre inversion", "noviembre inversion"),                                # espacio en medio
+    ("gas to corriente", "gasto corriente"),
+    ("inversion de Ucaya li, octubr e 2025", "inversion de ucayali octubre 2025"),
+    ("inv.ersion de lor,eto", "inversion de loreto"),                               # signo en medio
+    ("inversionregional de loreto", "inversion regional de loreto"),                 # sin espacio
+    ("inversion noviembre2025", "inversion noviembre 2025"),
+    ("INVERSIÓN DE LORETO", "inversion de loreto"),                                 # mayúsculas y tildes
+    ("invérsion de lóreto", "inversion de loreto"),                                 # tildes fuera de lugar
+    ("n0viembre inversion", "noviembre inversion"),                                 # el 0 junto a la o
+    ("empelo en loreto", "empleo en loreto"),
+    ("la pesac en loreto", "la pesca en loreto"),
+]
+
+
+@pytest.mark.parametrize("frase, esperado", TIPEO)
+def test_errores_de_dedo(frase, esperado):
+    assert consulta.corregir(frase)[0] == esperado
+
+
+def test_errores_de_dedo_en_masa():
+    """Todas las variantes de un error en las palabras más preguntadas: al menos 97 % se entienden igual que bien escritas."""
+    filas = ["1234567890", "qwertyuiop", "asdfghjklñ", "zxcvbnm"]
+    pos = {c: (i, j + 0.3 * i) for i, f in enumerate(filas) for j, c in enumerate(f)}
+    vec = lambda c: [d for d, (y, x) in pos.items() if c in pos and d != c and d.isalpha() and abs(y - pos[c][0]) <= 1 and abs(x - pos[c][1]) <= 1.1]
+    palabras = ["inversion", "gasto", "corriente", "loreto", "ucayali", "noviembre", "setiembre", "educacion", "salud",
+                "transporte", "ejecucion", "exportaciones", "proyectos", "regional", "pesca", "manufactura", "hidrocarburos"]
+    bien = mal = 0
+    for w in palabras:
+        base = consulta.corregir(f"cuanto {w} en 2025")[0]
+        vs = set()
+        for i, c in enumerate(w):
+            vs |= {w[:i] + v + w[i + 1:] for v in vec(c)} | {w[:i] + v + w[i:] for v in vec(c)}
+            vs |= {w[:i] + w[i + 1:], w[:i] + w[i + 1:i + 2] + c + w[i + 2:]}
+            if 2 <= i <= len(w) - 2:
+                vs |= {w[:i] + " " + w[i:], w[:i] + "." + w[i:]}
+        for v in vs:
+            if consulta.corregir(f"cuanto {v} en 2025")[0] == base:
+                bien += 1
+            else:
+                mal += 1
+    assert bien / (bien + mal) >= 0.97, (bien, mal)
+
+
+def test_no_toca_palabras_comunes():
+    for frase in ["necesito informacion de la sierra y la selva", "quiero ver reportes de la fuente oficial",
+                  "el puerto y la madera del gobierno central", "el tipo de cambio", "compartir los datos"]:
+        assert consulta.corregir(frase)[1] == [], frase

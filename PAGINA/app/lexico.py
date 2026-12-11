@@ -8,7 +8,8 @@ Capas, en orden:
    «exportaba», «produjo», «creció», «disminuyó»): las conjugaciones regulares se generan; las irregulares se listan.
 4. Expresiones de tiempo: años de dos dígitos («oct 25», «dic-25»), años en letras («dos mil veinticinco»), «el año
    pasado», «este año», «el mes pasado», trimestres y semestres.
-Los errores de tipeo los corrige `fiscal.consulta.corregir`, que usa además `fonetica` (b/v, s/c/z, h muda, ll/y…).
+Los errores de tipeo los corrige `fiscal.consulta.corregir`, que usa además `fonetica` (b/v, s/c/z, h muda, ll/y…) y el teclado
+(`VECINAS`: la tecla de al lado o una de más cuestan medio error; `CORTAS`: los pedazos de una palabra cortada se unen).
 """
 import re
 import unicodedata
@@ -174,6 +175,27 @@ def fonetica(w):
     return w.replace("X", "ch")
 
 
+# ── teclado ──
+# Errores de dedo: la tecla de al lado («hasto» por «gasto»), una tecla de más al pulsar dos a la vez («gastop»). Teclado
+# español QWERTY (el mismo de los celulares); la fila de números cuenta porque «n0viembre» lleva el 0 por la o.
+_FILAS = ["1234567890", "qwertyuiop", "asdfghjklñ", "zxcvbnm"]
+_POS = {c: (i, j + 0.3 * i) for i, f in enumerate(_FILAS) for j, c in enumerate(f)}
+VECINAS = {c: {d for d, (yy, xx) in _POS.items() if d != c and abs(yy - y) <= 1 and abs(xx - x) <= 1.1}
+           for c, (y, x) in _POS.items()}
+
+
+def vecinas(a, b):
+    """True si las teclas a y b están una al lado de la otra (o son la misma)."""
+    return a == b or b in VECINAS.get(a, ())
+
+
+# palabras cortas de verdad: si un espacio o un signo cae en medio de una palabra («noviem bre», «inv.ersion»), los pedazos
+# que no son palabras se vuelven a unir; estas no («de loreto» no se une)
+CORTAS = {"a", "al", "de", "del", "el", "en", "la", "las", "lo", "los", "y", "o", "u", "e", "que", "se", "le", "les", "su", "sus",
+          "mi", "tu", "un", "una", "uno", "es", "me", "te", "por", "con", "sin", "mes", "ano", "hay", "fue", "va", "ha", "han",
+          "yo", "ya", "no", "si", "mas", "muy", "hoy", "cual", "dia", "gas", "son", "da", "dan", "ni", "pues", "vs", "cada"}
+
+
 # palabras comunes que el corrector no debe tocar (no son errores: «segundo» no es «según»)
 COMUNES = {"primer", "primero", "primera", "segundo", "segunda", "tercer", "tercero", "tercera", "cuarto", "cuarta", "trimestre",
            "semestre", "trimestres", "semestres", "pasado", "pasada", "anterior", "actual", "presente", "curso", "mitad",
@@ -184,5 +206,16 @@ COMUNES = {"primer", "primero", "primera", "segundo", "segunda", "tercer", "terc
            "diferencia", "cifra", "cifras", "numero", "numeros", "valor", "valores", "porcentaje", "tasa", "promedio",
            # haber, ser, estar, tener, ir, ir le: «cuántos había», «cómo le fue», «cómo va»
            "habia", "habian", "hubo", "habra", "haya", "hayan", "fueron", "seran", "sera", "eran", "estaba", "estaban",
-           "estuvieron", "tenia", "tenian", "tuvieron", "tendra", "iban", "vamos", "como", "fueran", "sido", "estamos"}
+           "estuvieron", "tenia", "tenian", "tuvieron", "tendra", "iban", "vamos", "como", "fueran", "sido", "estamos",
+           # palabras de todos los días que quedan a una letra de una del vocabulario («información» no es «importación»,
+           # «sierra» no es «será», «reportes» no es «deportes»): no son errores
+           "informacion", "informe", "informes", "reporte", "reportes", "sierra", "selva", "costa", "central", "centro",
+           "puerto", "puertos", "fuente", "fuentes", "madera", "compartir", "compara", "publica", "publicas", "publico",
+           "publicos", "mensuales", "anuales", "policia", "policias", "cuenta", "cuentas", "datos", "dato", "tabla", "tablas",
+           "grafico", "graficos", "resumen", "detalle", "pais", "mundo", "gente", "personas", "poblacion", "ahora", "antes",
+           "despues", "desde", "hasta", "entre", "sobre", "donde", "cuando", "cuanto", "cuanta", "cuantos", "cuantas", "quiero",
+           "quisiera", "saber", "ver", "mostrar", "muestra", "muestrame", "explicar", "explicame", "dinero", "monto", "montos",
+           "obra", "obras", "ultimo", "ultima", "ultimos", "ultimas", "nuevo", "nueva", "mismo", "misma", "otro", "otra",
+           "otros", "otras", "mayor", "menor", "menos", "total", "totales", "parte", "partes", "nivel", "niveles", "puente",
+           "puentes", "proyecto", "importe", "importes", "importa", "camino", "caminos", "cambio", "cambios", "tipo", "clima", "lluvia", "rural", "rurales", "precio", "precios", "deuda", "impuestos", "descargar"}
 CONCEPTOS = set(_CONCEPTOS) | COMUNES | {"monto", "porque", "tambien", "municipalidad", "municipalidades", "carreteras", "colegios"}
