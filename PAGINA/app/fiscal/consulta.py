@@ -25,6 +25,7 @@ _GASTO = r"\b(gasto( corriente)?|gast[oóa]\w*|corriente|planillas?|remuneracion
 # «principales variaciones», «¿qué creció más?», «¿en qué cayó?» («crecio» y «cayo» son los conceptos de `lexico`: creció,
 # aumentó, subió, disminuyó, bajó, se redujo…); «¿cuánto creció la inversión?» no: pide la variación del total
 VARIACIONES = (r"\b(variacion(es)? principales?|principales variaciones|variaciones|aumentos|caidas|explica|explican|mayores|top|ranking)\b"
+               r"|\b(mayor(es)?|principal(es)?)\s+(variacion|crecio|cayo)\b"
                r"|\b(que|cuales?|donde|quienes?)\b[a-z ]*\b(crecio|cayo)\b|\b(crecio|cayo)\s+mas\b|\bmas\s+(crecio|cayo)\b")
 _VARIACIONES = VARIACIONES
 _AVANCE = r"\b(avance|pim|ejecucion del pim|porcentaje de ejecucion|ritmo)\b"
@@ -67,7 +68,7 @@ def ultimos_meses(t):
 
 EJEMPLOS = ["Inversión de Loreto en octubre de 2026", "Gasto en personal del gobierno regional, acumulado",
             "Avance del PIM de los gobiernos locales", "Inversión en transporte 2026 vs 2024",
-            "Principales variaciones de la inversión", "Gasto corriente de Ucayali en junio"]
+            "Principales variaciones de la inversión", "¿Qué proyectos explican la variación de la inversión?"]
 
 
 def _palabras(t):
@@ -97,7 +98,7 @@ _COMUNES = {"de", "del", "la", "las", "los", "el", "en", "y", "o", "a", "al", "q
             "avance", "ritmo", "inversion", "inversiones", "gasto", "gastos", "corriente", "obras", "proyectos", "funcion", "generica",
             "nacional", "regional", "regionales", "local", "locales", "municipal", "municipales", "municipalidad", "municipalidades",
             "ministerios", "alcaldias", "mensual", "buenas", "buenos", "dias", "tardes", "noches", "puedes", "hacer", "funciona",
-            "subio", "bajo", "cayo", "explica", "mayores",
+            "subio", "bajo", "cayo", "explica", "explican", "mayores",
             # los otros sectores del asistente (app/asistente.py)
             "pesquera", "pesquero", "peces", "pescado", "desembarque", "ornamentales", "acuicultura", "especies", "especie",
             "hidrocarburos", "petroleo", "crudo", "natural", "lote", "lotes", "barriles", "canon", "sobrecanon", "liquidos",
@@ -189,10 +190,10 @@ def charla(texto):
     return None
 
 
-AYUDA = ("Puedo responder con las cifras del MEF que tiene la página: inversión pública o gasto corriente no financiero; "
+AYUDA = ("Puedo responder con las cifras del MEF: inversión pública o gasto corriente no financiero; "
          "un mes o el acumulado del año, comparado con otro año; por nivel de gobierno (nacional, regional o local); "
          "por función (transporte, educación, salud…) o genérica (personal, bienes y servicios…); el avance del PIM y las "
-         "principales variaciones. Si no dices la región o el mes, uso los de la página y el último mes con datos.")
+         "principales variaciones. Si no dices la región o el mes, uso los que tienes abiertos y el último mes con datos.")
 
 
 def aplicar_tiempo(p, ultimo):
@@ -243,7 +244,11 @@ def entender(texto, departamento=None, sector=None):
             m = re.search(r"\b(vs\.?|versus|contra|comparad[oa] con|respecto (a|al|de)|frente a)\s+(?:el\s+)?(?:ano\s+)?(\d{4})", t)
             if m:
                 q["comparar"], q["anio"] = int(m.group(3)), None
-    if re.search(_VARIACIONES, t):
+    # «¿qué proyecto explica la mayor variación?», «principales proyectos», «obras que explican la caída»
+    if re.search(r"\bproyectos?\b", t) or (re.search(r"\bobras?\b", t) and re.search(_VARIACIONES, t)):
+        q["tema"] = "proyectos"
+        q["sector"] = "inversion"
+    elif re.search(_VARIACIONES, t):
         q["tema"] = "variaciones"
         q["sector"] = "inversion"
     elif re.search(_AVANCE, t):
@@ -407,6 +412,51 @@ def _variaciones(v, vista, nivel):
     out.append([{"t": "Mayores aumentos: ", "b": True}, {"t": (lista(sube) if sube else "ninguno") + "."}])
     out.append([{"t": "Mayores caídas: ", "b": True}, {"t": (lista(baja) if baja else "ninguna") + "."}])
     return out
+
+
+def responder_proyectos(j, region, nivel=None, sentido=None):
+    """Los proyectos detrás de la variación de la inversión (salida de /v1/proyectos): la función que más explica la
+    variación (de todos los niveles, o del nivel pedido) y sus proyectos con mayor devengado. sentido: «crecio» o «cayo»
+    si la pregunta pide la mayor subida o la mayor caída; si no, la mayor variación en valor absoluto."""
+    mill = lambda v: f"S/ {abs(v) / 1e6:,.1f} mill."
+    firma = lambda v: ("+" if v >= 0 else "−") + mill(v)
+    p = int(j["periodo"][:4]) * 100 + int(j["periodo"][5:])
+    mes, a = MESES[p % 100 - 1].lower(), p // 100
+    niveles = [n for n in j["proyectos"] if not nivel or n["nivel"] == {"E": "GOBIERNO NACIONAL", "R": "GOBIERNO REGIONAL", "M": "GOBIERNOS LOCALES"}[nivel]]
+    niveles = niveles or j["proyectos"]
+    corto = {"GOBIERNO NACIONAL": "G.N.", "GOBIERNO REGIONAL": "G.R.", "GOBIERNOS LOCALES": "G.L."}
+    par = [[{"t": f"Variación de la inversión de {region} en {mes} de {a} frente a {mes} de {a - 1}, por nivel: "
+                  + "; ".join(f"{corto.get(n['nivel'], n['nivel'])} {firma(n['diferencia'])}" for n in j["proyectos"])}]]
+    funciones = [(n, f) for n in niveles for f in n["funciones"]]
+    if not funciones:
+        par.append([{"t": "No hay funciones con proyectos consultados para ese nivel: "
+                          + "; ".join(f"{corto.get(n['nivel'], n['nivel'])}: {n.get('nota') or 'sin funciones'}" for n in niveles) + "."}])
+        return {"parrafos": par, "entendido": {"departamento": region, "sector": "Inversión pública", "periodo": f"{MESES[p % 100 - 1]} {a}",
+                                               "comparar": str(a - 1), "tema": "Proyectos"}}
+    if sentido in ("crecio", "cayo") and any((x[1]["diferencia"] > 0) == (sentido == "crecio") for x in funciones):
+        funciones = [x for x in funciones if (x[1]["diferencia"] > 0) == (sentido == "crecio")]
+    n, f = max(funciones, key=lambda x: abs(x[1]["diferencia"]))
+    quien = {"GOBIERNO NACIONAL": "Gobierno Nacional", "GOBIERNO REGIONAL": "Gobierno Regional", "GOBIERNOS LOCALES": "los gobiernos locales"}.get(n["nivel"], n["nivel"])
+    par.append([{"t": "La mayor variación la explica la función "}, {"t": _nombre_funcion(f["funcion"]), "b": True},
+                {"t": f" del {quien}" if not quien.startswith("los") else f" de {quien}"},
+                {"t": f": {firma(f['diferencia'])} (de {mill(f['anterior'])} a {mill(f['actual'])})."}])
+    if f["proyectos"]:
+        cuando = "de este año" if f["diferencia"] >= 0 else "del año anterior (la función cayó)"
+        lista = "; ".join(f"{i}) {x['proyecto']} (cód. {x['codigo']}): {mill(x['devengado'])}" + (f", {x['pct']:,.1f} % de la función" if x.get("pct") is not None else "")
+                          for i, x in enumerate(f["proyectos"][:3], 1))
+        par.append([{"t": f"Sus proyectos con mayor devengado {cuando}: "}, {"t": lista + "."}])
+    else:
+        par.append([{"t": f["nota"] or "No hay proyectos consultados para esa función."}])
+    otras = [x for x in funciones if x[1] is not f]
+    que = {"crecio": "el mayor aumento", "cayo": "la mayor caída"}.get(sentido, "la mayor variación")
+    par[1][0]["t"] = f"{que[0].upper()}{que[1:]} la explica la función "
+    if otras:
+        otras.sort(key=lambda x: -abs(x[1]["diferencia"]))
+        par.append([{"t": "Otras funciones que explican la variación: " + "; ".join(
+            f"{_nombre_funcion(x[1]['funcion'])} ({corto.get(x[0]['nivel'], x[0]['nivel'])}, {firma(x[1]['diferencia'])})" for x in otras[:3]) + "."}])
+    return {"parrafos": par, "entendido": {"departamento": region, "sector": "Inversión pública", "periodo": f"{MESES[p % 100 - 1]} {a}",
+                                           "comparar": str(a - 1), "nivel": NIVELES.get(nivel) if nivel else None,
+                                           "detalle": _nombre_funcion(f["funcion"]), "tema": "Proyectos"}}
 
 
 def sugerencias(sector):

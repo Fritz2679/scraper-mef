@@ -89,3 +89,28 @@ def test_verbos_funciones_y_ultimos_meses(datos):  # noqa: F811
     # si pide gasto en una función, se explica por qué no hay ese detalle
     j = datos.get("/v1/consulta", params={"q": "gasto en salud", "sector": "gasto"}).json()
     assert "«salud» es una función" in " ".join("".join(x["t"] for x in p) for p in j["respuesta"]["parrafos"])
+
+
+_PROY = {"region": "Loreto", "periodo": "2026-09", "meses": ["2026-09"], "proyectos": [
+    {"nivel": "GOBIERNO NACIONAL", "diferencia": 450e6, "consultado": "Set-26", "nota": None, "funciones": [
+        {"funcion": "15: TRANSPORTE", "anterior": 100e6, "actual": 550e6, "diferencia": 450e6, "nota": None,
+         "proyectos": [{"codigo": "2001621", "proyecto": "CARRETERA IQUITOS-NAUTA", "devengado": 300e6, "pct": 54.5}]}]},
+    {"nivel": "GOBIERNO REGIONAL", "diferencia": -90e6, "consultado": "Set-25", "nota": None, "funciones": [
+        {"funcion": "22: EDUCACION", "anterior": 150e6, "actual": 60e6, "diferencia": -90e6, "nota": None,
+         "proyectos": [{"codigo": "111", "proyecto": "COLEGIO X", "devengado": 50e6, "pct": 33.0}]}]},
+    {"nivel": "GOBIERNOS LOCALES", "diferencia": 45e6, "consultado": "Set-26", "nota": "Sin funciones", "funciones": []}]}
+
+
+def test_proyectos_que_explican_la_variacion(datos, monkeypatch):  # noqa: F811
+    from app import main
+    monkeypatch.setattr(main, "proyectos", lambda d, p: _PROY)
+    txt = lambda j: " ".join("".join(x["t"] for x in p) for p in j["respuesta"]["parrafos"])
+    # la pregunta del usuario, con «pryecto» mal escrito a propósito
+    j = datos.get("/v1/consulta", params={"q": "Cual es el pryecto que explica la mayor variacion en la inversión?", "sector": "inversion"}).json()
+    assert j["correcciones"] == [{"escrito": "pryecto", "entendido": "proyectos"}] and j["ir"]["pestana"] == "Proyectos"
+    assert "La mayor variación la explica la función Transporte y Comunicaciones del Gobierno Nacional: +S/ 450.0 mill." in txt(j)
+    assert "1) CARRETERA IQUITOS-NAUTA (cód. 2001621): S/ 300.0 mill., 54.5 % de la función" in txt(j)
+    j = datos.get("/v1/consulta", params={"q": "que obras explican la caida", "sector": "gasto"}).json()
+    assert "La mayor caída la explica la función Educación del Gobierno Regional" in txt(j)
+    j = datos.get("/v1/consulta", params={"q": "proyectos de los gobiernos locales"}).json()
+    assert "No hay funciones con proyectos consultados" in txt(j)

@@ -368,7 +368,7 @@ def ayuda(sector=None):
         return (f"En {NOMBRE[sector].lower()} puedo darte {QUE[sector]}: un mes o el acumulado del año frente al año anterior, "
                 "una fila del cuadro o las principales variaciones. También respondo por otros sectores si los nombras "
                 "(pesca, hidrocarburos, manufactura, empleo, exportaciones, inversión, gasto). Si no dices la región o el mes, "
-                "uso los de la página y el último mes con datos.")
-    return ("Puedo responder con las cifras de los cuadros de la página: pesca, hidrocarburos, manufactura, empleo, "
+                "uso los que tienes abiertos y el último mes con datos.")
+    return ("Puedo responder con las cifras de los cuadros: pesca, hidrocarburos, manufactura, empleo, "
             "exportaciones e importaciones, inversión pública y gasto corriente. Nombra el sector y, si quieres, la región, "
             "el mes o una fila del cuadro: por ejemplo, «producción del Lote 95 en octubre» o «exportaciones de Loreto, acumulado».")

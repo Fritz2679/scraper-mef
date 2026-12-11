@@ -59,8 +59,10 @@
       throw new Error(e.name === "AbortError" ? "El servidor tardó más de 2 minutos en responder. Intenta de nuevo en un momento."
                                                : "No hay conexión con el servidor (puede estar reiniciándose). Intenta de nuevo en un minuto.");
     } finally { clearTimeout(reloj); }
+    if (r.status === 407 && get && !opciones._reintento) return api(url, { ...opciones, _reintento: true });   // el proxy de la red pidió credenciales: un reintento
     const j = await r.json().catch(() => ({}));
     if (!r.ok) throw new Error(typeof j.detail === "string" ? j.detail
+      : r.status === 407 ? "El proxy de tu red pidió autenticarse (error 407) y no dejó pasar la consulta. Vuelve a intentar; si sigue, recarga la página o prueba sin VPN."
       : [502, 503, 504].includes(r.status) ? "El servidor se está reiniciando o está ocupado. Intenta de nuevo en un minuto."
       : `El servidor respondió ${r.status}.`);
     return j;
@@ -1519,7 +1521,7 @@
   }
 
   // ── Contraste: lo que tiene la página contra lo publicado por el MEF (vista anual de Consulta Amigable, de los CSV de CONTROL del scraper) ──
-  // ── Asistente: burbuja flotante con un chat que responde en palabras, sin IA (reglas fijas, cifras de «Cuadros»).
+  // ── Asistente: burbuja flotante con un chat que responde en palabras (reglas fijas, cifras de «Cuadros»).
   //    Cambia con el sector de la página: su nombre, el saludo, los ejemplos y de qué cuadro responde si la pregunta no lo dice ──
   const ASIS = { abierto: false, saludado: "", ultimo: null, ir: null };
   const ASIS_SECT = {
@@ -1539,8 +1541,8 @@
     if (INVITADO && !regiones.some((g) => Object.keys(ASIS_SECT).some((s) => asisPuede(s, g)))) return;
     const icono = '<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path fill="currentColor" d="M4 4h16a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H9l-5 4v-4H4a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2zm3 6.5a1.5 1.5 0 1 0 0 .01zm5 0a1.5 1.5 0 1 0 0 .01zm5 0a1.5 1.5 0 1 0 0 .01z"/></svg>';
     document.body.insertAdjacentHTML("beforeend", `<button class="asis-burbuja" id="asis-abrir" type="button" aria-expanded="false" aria-controls="asis-panel">${icono}<span id="asis-etq">Pregúntame por las cifras</span></button>
-      <section class="asis-panel" id="asis-panel" role="dialog" aria-label="Asistente de la página" hidden>
-        <header><span class="asis-ico">${icono}</span><div><b id="asis-tit">Asistente de la página</b><small>Cifras de los cuadros de la página · sin IA</small></div><button type="button" id="asis-cerrar" aria-label="Cerrar el asistente">×</button></header>
+      <section class="asis-panel" id="asis-panel" role="dialog" aria-label="Asistente" hidden>
+        <header><span class="asis-ico">${icono}</span><div><b id="asis-tit">Asistente</b><small id="asis-sub">Cifras de los cuadros</small></div><button type="button" id="asis-cerrar" aria-label="Cerrar el asistente">×</button></header>
         <div class="asis-msjs" id="asis-msjs" aria-live="polite"></div>
         <form class="asis-form" id="asis-form"><input type="text" id="asis-q" maxlength="300" autocomplete="off" placeholder="Escribe tu pregunta…" aria-label="Tu pregunta"><button type="submit" aria-label="Enviar"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path fill="currentColor" d="M3 20.5 22 12 3 3.5v6.6l13 1.9-13 1.9z"/></svg></button></form>
       </section>`);
@@ -1555,7 +1557,8 @@
     const etiqueta = () => {
       const s = sectorPagina();
       $("asis-etq").textContent = s ? `Pregúntame por ${ASIS_SECT[s].de}` : "Pregúntame por las cifras";
-      $("asis-tit").textContent = s ? `Asistente de ${ASIS_SECT[s].de}` : "Asistente de la página";
+      $("asis-tit").textContent = s ? `Asistente ${("de " + ASIS_SECT[s].de).replace(/^de el /, "del ")}` : "Asistente";
+      $("asis-sub").textContent = regiones.includes(grupo) ? `Cifras de ${REG[grupo].nombre}` : "Cifras de los cuadros";
     };
     const bajar = () => { caja.scrollTop = caja.scrollHeight; };
     const burbuja = (quien, html) => { caja.insertAdjacentHTML("beforeend", `<div class="asis-m ${quien}">${html}</div>`); bajar(); return caja.lastElementChild; };
@@ -1572,26 +1575,36 @@
         else if (s === "pesca") Object.assign(estadoEjec(`pe-${g}`), { periodo: ir.periodo, comparar: ir.comparar });
         else if (s === "expo" || s === "impo") estadoEjec(`ex-${s}-${g}`).periodo = ir.periodo;
         else ASIS.ir = { sid: s, g, periodo: ir.periodo };
-        pestana[g + s] = "Cuadros";
+        pestana[g + s] = ir.pestana || "Cuadros";
         const h = `#${g}-${s}`;
         if (location.hash === h) mostrar(); else location.hash = h;
       }
     });
+    // dónde está la persona: región (pestaña de arriba) y sección; el saludo cambia cuando cambia cualquiera de las dos
+    const lugar = () => `${grupo}-${sectorPagina() || (id === "resumen" ? "resumen" : "otra")}`;
+    const NOMBRE_SECT = { pesca: "pesca", hidro: "hidrocarburos", manu: "manufactura", empleo: "empleo", expo: "exportaciones", impo: "importaciones", inversion: "inversión pública", gasto: "gasto corriente" };
+    // los sectores de esa región que el asistente responde (y que el invitado tiene)
+    const sectoresDe = (g) => (GRUPOS[g] ? GRUPOS[g].indice.flatMap((x) => x.items || [x.id]) : []).filter((x) => NOMBRE_SECT[x] && asisPuede(x, g));
     async function saludar() {
-      const s = sectorPagina(), primera = !ASIS.saludado, ctx = contexto(), r = REG[deCod(ctx.departamento)];
-      ASIS.saludado = s || "general";
+      const s = sectorPagina(), primera = !ASIS.saludado, ctx = contexto(), r = regiones.includes(grupo) ? REG[grupo] : null;
+      ASIS.saludado = lugar();
       let sug = [];
       try { sug = (await api(`/v1/consulta?${new URLSearchParams({ q: "", ...ctx })}`)).sugerencias || []; } catch (e) { /* sin ejemplos: igual se puede preguntar */ }
-      const hola = primera ? "<p>¡Hola! Soy el asistente del Departamento de Estudios Económicos. Respondo con las cifras de los cuadros de la página: leo tu pregunta con reglas fijas, sin inteligencia artificial, así que no invento datos.</p>" : "";
-      const nombres = regiones.map((g) => esc(REG[g].nombre)).join(", ").replace(/, ([^,]*)$/, " o $1");
-      const pie = `<p>Si no dices la región o el mes, uso ${r ? esc(r.nombre) : "la región de la página"} y el último mes con datos. Escribe como hablas («¿cuánto se invirtió el año pasado?», «expo del primer trimestre»): entiendo verbos en cualquier tiempo, abreviaturas y errores de tipeo, y te digo qué corregí.</p>`;
+      const hola = primera ? "<p>¡Hola! Soy el asistente del Departamento de Estudios Económicos y respondo con las cifras de los cuadros.</p>" : "";
+      const donde = r ? `<b>${esc(r.nombre)}</b>` : "";
+      const pie = primera ? `<p>Si no dices la región o el mes, uso ${r ? esc(r.nombre) : "la región abierta"} y el último mes con datos. Escribe como hablas («¿cuánto se invirtió el año pasado?», «expo del primer trimestre»): entiendo verbos en cualquier tiempo, abreviaturas y errores de tipeo, y te digo qué corregí.</p>` : "";
       let cuerpo;
-      if (!s) cuerpo = `<p>Puedo responder por <b>pesca</b>, <b>hidrocarburos</b>, <b>manufactura</b>, <b>empleo</b>, <b>exportaciones</b>, <b>importaciones</b>, <b>inversión pública</b> y <b>gasto corriente</b> de ${nombres}. Nombra el sector en tu pregunta, o abre su sección y te muestro ejemplos.</p>${pie}`;
-      else if (ASIS_SECT[s].fiscal) cuerpo = `<p>${primera ? "" : "Ahora estás en " + (s === "gasto" ? "gasto corriente" : "inversión pública") + ". "}Puedes preguntarme por:</p><ul><li>la <b>inversión pública</b> o el <b>gasto corriente</b> de ${nombres};</li>
+      if (!s && (id === "resumen" || !r)) {
+        // el resumen (o la pestaña Perú): todo lo que se puede preguntar de la región
+        const lista = (r ? sectoresDe(grupo) : Object.keys(NOMBRE_SECT)).map((x) => `<b>${NOMBRE_SECT[x]}</b>`);
+        const nombres = regiones.map((g) => esc(REG[g].nombre)).join(", ").replace(/, ([^,]*)$/, " o $1");
+        cuerpo = `<p>${r ? `Estás en el resumen de ${donde}. ` : ""}Puedo responder por ${lista.join(", ").replace(/, ([^,]*)$/, " y $1")}${r ? "" : ` de ${nombres}`}. Nombra el sector en tu pregunta, o abre su sección y te muestro ejemplos.</p>${pie}`;
+      } else if (!s) cuerpo = `<p>${primera ? "Estás" : "Ahora estás"} en ${donde}. Pregúntame por un sector de su síntesis nombrándolo, por ejemplo «inversión de este año» o «empleo del último mes».</p>${pie}`;
+      else if (ASIS_SECT[s].fiscal) cuerpo = `<p>${primera ? "Estás en" : "Ahora estás en"} <b>${s === "gasto" ? "Gasto corriente" : "Inversión pública"}</b> de ${donde}. Puedes preguntarme por:</p><ul>
         <li>un <b>mes</b> o lo <b>acumulado</b> en el año, frente a otro año;</li><li>un <b>nivel de gobierno</b>: nacional, regional o local;</li>
-        <li>una <b>función</b> (transporte, educación, salud…) o una <b>genérica</b> (personal, bienes y servicios…);</li><li>el <b>avance del PIM</b> o las <b>principales variaciones</b>.</li></ul>${pie}`;
-      else cuerpo = `<p>${primera ? "Estás en" : "Ahora estás en"} <b>${esc(ASIS_SECT[s].de)}</b>${r ? " de " + esc(r.nombre) : ""}. Puedo darte ${ASIS_SECT[s].que}.</p>
-        <p>Pregunta por un <b>mes</b> o lo <b>acumulado</b> del año frente al año anterior, por una <b>fila del cuadro</b> o por las <b>principales variaciones</b>. También respondo por otros sectores si los nombras.</p>${primera ? pie : ""}`;
+        <li>una <b>función</b> (transporte, educación, salud…) o una <b>genérica</b> (personal, bienes y servicios…);</li><li>el <b>avance del PIM</b>, las <b>principales variaciones</b> y los <b>proyectos</b> que las explican.</li></ul>${pie}`;
+      else cuerpo = `<p>${primera ? "Estás en" : "Ahora estás en"} <b>${esc(NOMBRE_SECT[s][0].toUpperCase() + NOMBRE_SECT[s].slice(1))}</b> de ${donde}. Puedo darte ${ASIS_SECT[s].que}.</p>
+        <p>Pregunta por un <b>mes</b> o lo <b>acumulado</b> del año frente al año anterior, por una <b>fila del cuadro</b> o por las <b>principales variaciones</b>.</p>${pie}`;
       burbuja("bot", `<div class="asis-texto">${hola}${cuerpo}${sug.length ? "<p>Empieza con un ejemplo o escribe tu pregunta:</p>" : ""}</div>${chips(sug)}`);
     }
     async function preguntar(texto) {
@@ -1607,17 +1620,17 @@
           ASIS.ultimo = { departamento: j.ir.departamento, sector: j.ir.sector };
           const quees = [e.departamento, e.sector, e.periodo, `vs ${e.comparar}`, e.nivel, e.detalle, e.tema].filter(Boolean).map((x) => `<span>${esc(x)}</span>`).join("");
           espera.innerHTML = `${corr}<div class="asis-entendi">${quees}</div><div class="asis-texto">${j.respuesta.parrafos.map((p) => `<p>${p.map((x) => x.b ? `<b>${esc(x.t)}</b>` : esc(x.t)).join("")}</p>`).join("")}</div>
-            <div class="asis-acc"><button type="button" data-copiar>Copiar</button>${puedeVer ? `<button type="button" data-ver="${esc(JSON.stringify(j.ir))}">Ver en «Cuadros»</button>` : ""}</div>`;
+            <div class="asis-acc"><button type="button" data-copiar>Copiar</button>${puedeVer ? `<button type="button" data-ver="${esc(JSON.stringify(j.ir))}">Ver en «${esc(j.ir.pestana || "Cuadros")}»</button>` : ""}</div>`;
         } else espera.innerHTML = `${corr}<div class="asis-texto"><p>${esc(j.aviso || j.mensaje || "No encontré una respuesta.")}</p></div>${j.mensaje && !j.aviso ? chips((j.sugerencias || []).slice(0, 3)) : ""}`;
       } catch (e) { espera.innerHTML = `<div class="asis-texto"><p>No pude responder: ${esc(e.message)}</p></div>`; }
       bajar();
     }
     const abrir = (si) => {
       ASIS.abierto = si; $("asis-panel").hidden = !si; $("asis-abrir").hidden = si; $("asis-abrir").setAttribute("aria-expanded", si);
-      if (si) { if (ASIS.saludado !== (sectorPagina() || "general") && (!ASIS.saludado || sectorPagina())) saludar(); setTimeout(() => $("asis-q").focus(), 50); } else $("asis-abrir").focus();
+      if (si) { if (ASIS.saludado !== lugar()) saludar(); setTimeout(() => $("asis-q").focus(), 50); } else $("asis-abrir").focus();
     };
     // al cambiar de sección: el nombre de la burbuja y, con el chat abierto, el saludo del nuevo sector
-    window.addEventListener("hashchange", () => setTimeout(() => { etiqueta(); if (ASIS.abierto && sectorPagina() && ASIS.saludado !== sectorPagina()) saludar(); }, 0));
+    window.addEventListener("hashchange", () => setTimeout(() => { etiqueta(); if (ASIS.abierto && ASIS.saludado !== lugar()) saludar(); }, 0));
     etiqueta();
     $("asis-abrir").addEventListener("click", () => abrir(true));
     $("asis-cerrar").addEventListener("click", () => abrir(false));
