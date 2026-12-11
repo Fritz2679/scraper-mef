@@ -131,3 +131,48 @@ def test_lo_que_mas_pesa_en_otros_sectores(cliente):  # noqa: F811
     assert "no dice cuál produce más" in t and "Mayores aumentos" in t
     # la participación de una rama en el total
     assert "Representa el " in _texto(_preguntar(cliente, "cuantos trabajadores hay en comercio", "empleo"))
+
+
+def _estaduca():
+    """Un ESTAD de Ucayali (hoja 15.XLS) con exportaciones mayores que las de Loreto en el acumulado y menores en agosto."""
+    import io
+    from openpyxl import Workbook
+    wb = Workbook()
+    wb.active.title = "01.XLS"
+    filas = ["TOTAL EXPORTACIONES", None, "PRODUCTOS TRADICIONALES", "Petróleo crudo y derivados", "PRODUCTOS NO TRADICIONALES",
+             "Maderas y sus manufacturas", "Madera aserrada"]
+    val = lambda rot, a, m: (900 if rot in ("PRODUCTOS TRADICIONALES", "Petróleo crudo y derivados") else 30000 if m < 8 else 9000) \
+        if rot not in ("TOTAL EXPORTACIONES",) else 900 + (30000 if m < 8 else 9000)
+    test_exportaciones._hoja(wb.create_sheet("15.XLS"), "UCAYALI: EXPORTACIONES FOB POR GRUPO DE PRODUCTOS1/", filas, val)
+    buf = io.BytesIO()
+    wb.save(buf)
+    return buf.getvalue()
+
+
+def test_que_region_y_que_mes(cliente):  # noqa: F811
+    """Solo si se pregunta: «¿qué región exporta más?» compara las regiones; «¿en qué mes…?», los meses."""
+    _cargar(cliente)
+    r = cliente.post("/v1/cargas", files=[("archivos", ("ESTADUCA.xlsx", _estaduca(), "application/octet-stream"))])
+    assert r.status_code == 200, r.text
+    j = _preguntar(cliente, "que region exporta mas", "expo")
+    t = _texto(j)
+    assert j["respuesta"]["entendido"]["tema"] == "Por región"
+    assert t.startswith("La región con más exportaciones en agosto de 2026: Loreto"), t
+    items = [p[0]["t"] for p in j["respuesta"]["parrafos"] if p[0].get("li") == "ol"]
+    assert items == ["Loreto", "Ucayali"]
+    t = _texto(_preguntar(cliente, "cual de las regiones exporto mas en lo que va del año", "expo"))
+    assert t.startswith("La región con más exportaciones de enero a agosto de 2026: Ucayali"), t
+    assert "La región con menos exportaciones" in _texto(_preguntar(cliente, "que region exporta menos", "expo"))
+    # una fila: el petróleo exportado en cada región
+    assert "exportaciones de petróleo crudo y derivados" in _texto(_preguntar(cliente, "que region exporta mas petroleo", "expo"))
+    # el mes
+    j = _preguntar(cliente, "en que mes se exporto mas", "expo")
+    t = _texto(j)
+    assert j["respuesta"]["entendido"]["tema"] == "Por mes" and t.startswith("El mes con más exportaciones de Loreto en 2026 (de enero a agosto)"), t
+    assert len([p for p in j["respuesta"]["parrafos"] if p[0].get("li") == "ol"]) == 8
+    assert "agosto" in _texto(_preguntar(cliente, "cual fue el peor mes de las exportaciones", "expo")).split(":")[1]
+    t = _texto(_preguntar(cliente, "en que mes de 2025 se exporto mas", "expo"))
+    assert "en 2025 (de todo el año)" in t, t
+    # sin preguntar por regiones ni meses, no compara
+    assert _preguntar(cliente, "cuanto exporto loreto", "expo")["respuesta"]["entendido"]["tema"] is None
+    assert _preguntar(cliente, "cual es el producto mas exportado", "expo")["respuesta"]["entendido"]["tema"] == "Ranking"

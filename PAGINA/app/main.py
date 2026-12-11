@@ -1125,6 +1125,37 @@ def consulta_sector(request: Request, q: str = Query("", max_length=300), depart
             c = None
         if not c:
             return {"respuesta": None, "aviso": f"No hay datos de {que} de {etq.lower()} para {region}.", "correcciones": corr, "sugerencias": sug}
+    if p["tema"] == "region":
+        # «¿qué región exporta más?»: el mismo mes en cada región (las que el invitado puede ver)
+        datos = []
+        for dx in ("16", "22", "25"):
+            if inv and not compartir.depto_ok(inv["permisos"], sec, dx):
+                continue
+            try:
+                cx = c if dx == d else _CUADRO_SECTOR[sec](dx, c["periodo"], "").get("cuadros")
+            except (HTTPException, KeyError, ValueError):
+                cx = None
+            if cx and cx.get("periodo") == c["periodo"]:
+                datos.append((DEPARTAMENTOS[dx].title().replace(" De ", " de "), cx))
+        datos.sort(key=lambda x: x[0] != region)
+        r = asistente.responder_regiones(p, sec, datos, c.get("dec"))
+        return {"respuesta": r, "correcciones": corr, "sugerencias": sug,
+                "ir": {"departamento": d, "sector": sec, "periodo": c["periodo"], "comparar": str(c.get("comparar") or "")}}
+    if p["tema"] == "meses":
+        # «¿en qué mes se exportó más?»: cada mes del año pedido (o del último con datos)
+        anio = int(c["periodo"][:4])
+        hasta = int(c["periodo"][5:]) if p["mes"] or anio == ultimo // 100 else 12
+        serie = []
+        for m in range(1, hasta + 1):
+            try:
+                cx = c if m == int(c["periodo"][5:]) else _CUADRO_SECTOR[sec](d, f"{anio}-{m:02d}", "").get("cuadros")
+            except (HTTPException, KeyError, ValueError):
+                cx = None
+            if cx and cx.get("periodo") == f"{anio}-{m:02d}":
+                serie.append((m, cx))
+        r = asistente.responder_meses(p, sec, region, serie, anio, c.get("dec"))
+        return {"respuesta": r, "correcciones": corr, "sugerencias": sug,
+                "ir": {"departamento": d, "sector": sec, "periodo": c["periodo"], "comparar": str(c.get("comparar") or "")}}
     serie = None
     if p["ultimos"] and p["tema"] is None:
         # «los últimos N meses»: el cuadro de cada mes y, en él, la misma fila

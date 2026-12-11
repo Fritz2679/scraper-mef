@@ -425,6 +425,93 @@ def _ranking(q, lista, per, region, sector, dec):
     return out + [item(f) for f in hojas[:n]]
 
 
+_VERBO = {"expo": ("exportaciones", "exportó"), "impo": ("importaciones", "importó"), "hidro": ("producción", "produjo"),
+          "pesca": ("producción pesquera", "pescó"), "empleo": ("empleo formal", "empleó"), "manu": ("producción manufacturera", "produjo")}
+
+
+def _fila_igual(f, lista):
+    """La misma fila (por nombre) en el cuadro de otra región o mes; el total si no la tiene."""
+    return next((x for x in lista if x["nombre"] == f["nombre"]), None) if not f["total"] else next((x for x in lista if x["total"]), None)
+
+
+def responder_regiones(q, sector, datos, dec=None):
+    """«¿Qué región exporta más?»: datos = [(región, cuadro)] del mismo mes. Ordena la fila pedida (o el total) de cada
+    región, en el mes o en el acumulado, con su peso en la suma de las regiones."""
+    if sector == "manu":
+        return {"parrafos": [[{"t": "El índice manufacturero de cada región tiene su propia base (100 en su año base): no dice "
+                                     "qué región produce más. Pregunta por una región para ver cómo le fue."}]],
+                "entendido": {"sector": NOMBRE[sector], "tema": "Por región"}}
+    reg0, c0 = datos[0]
+    lista0, per = filas(sector, c0)
+    f0 = buscar([w for w in q["palabras"] if w not in _DEL_SECTOR.get(sector, ()) and w not in ("region", "regiones")], lista0) \
+        or next((x for x in lista0 if x["total"]), lista0[0])
+    k = _clave(lista0, q["vista"])
+    filas_r = []
+    for region, c in datos:
+        lista, _ = filas(sector, c)
+        f = _fila_igual(f0, lista)
+        if f is not None and f.get(f"{k}_a") is not None:
+            filas_r.append((region, f))
+    menos = q.get("sentido") == "menos"
+    filas_r.sort(key=lambda x: x[1][f"{k}_a"], reverse=not menos)
+    suma = sum(f[f"{k}_a"] for _, f in filas_r) or None
+    mes = MESES[per["mes"] - 1].lower()
+    cuando = f"de enero a {mes} de {per['anio']}" if k == "acum" else f"en {mes} de {per['anio']}"
+    que = _VERBO[sector][0] if f0["total"] else f"{_VERBO[sector][0]} de {_minus(f0['nombre'])}"
+    if len(filas_r) < 2:
+        return {"parrafos": [[{"t": f"Solo hay datos de {que} {cuando} para {filas_r[0][0] if filas_r else 'ninguna región'}: no hay con qué comparar."}]],
+                "entendido": {"sector": NOMBRE[sector], "tema": "Por región"}}
+    r1, f1 = filas_r[0]
+    out = [[{"t": f"La región con {'menos' if menos else 'más'} {que} {cuando}: "}, {"t": r1, "b": True}, {"t": ", con "},
+            {"t": _valor(f1[f"{k}_a"], f1, dec), "b": True},
+            {"t": f" ({_pct(f1[f'{k}_a'], suma):,.1f} % de lo que suman las {EN_LETRAS.get(len(filas_r), len(filas_r))} regiones)." if suma else "."}]]
+    for region, f in filas_r:
+        v = f.get(f"var_{k}")
+        out.append([{"t": region, "li": "ol"}, {"t": " — "}, {"t": _valor(f[f"{k}_a"], f, dec), "b": True},
+                    {"t": f" ({_var(v)} frente a {per['comparar']})", "s": True}])
+    faltan = [r for r, _ in datos if r not in [x for x, _ in filas_r]]
+    if faltan:
+        out.append([{"t": f"Sin datos de {', '.join(faltan)} para ese periodo."}])
+    return {"parrafos": out, "entendido": {"sector": NOMBRE[sector], "periodo": f"{MESES[per['mes'] - 1]} {per['anio']}",
+                                           "detalle": None if f0["total"] else f0["nombre"], "tema": "Por región"}}
+
+
+def responder_meses(q, sector, region, serie, anio, dec=None):
+    """«¿En qué mes se exportó más?»: serie = [(número de mes, cuadro)] de un año. Ordena la fila pedida (o el total)."""
+    _, c0 = serie[-1]
+    lista0, _ = filas(sector, c0)
+    f0 = buscar([w for w in q["palabras"] if w not in _DEL_SECTOR.get(sector, ()) and w not in ("mes", "meses")], lista0) \
+        or next((x for x in lista0 if x["total"]), lista0[0])
+    vals = []
+    for m, c in serie:
+        f = _fila_igual(f0, filas(sector, c)[0])
+        if f is not None and f.get("mes_a") is not None:
+            vals.append((m, f))
+    que = _VERBO[sector][0] if f0["total"] else f"{_VERBO[sector][0]} de {_minus(f0['nombre'])}"
+    if not vals:
+        return {"parrafos": [[{"t": f"No hay meses con datos de {que} de {region} en {anio}."}]], "entendido": {"tema": "Por mes"}}
+    menos = q.get("sentido") == "menos"
+    orden = sorted(vals, key=lambda x: x[1]["mes_a"], reverse=not menos)
+    m1, f1 = orden[0]
+    hasta = f"de enero a {MESES[vals[-1][0] - 1].lower()}" if vals[-1][0] < 12 else "de todo el año"
+    prom = sum(f["mes_a"] for _, f in vals) / len(vals)
+    empate = [m for m, f in orden if abs(f["mes_a"] - f1["mes_a"]) < 1e-9]
+    if len(empate) == len(vals) and len(vals) > 1:
+        return {"parrafos": [[{"t": f"Todos los meses de {anio} con datos ({hasta}) tienen el mismo valor de {que} de {region}: "},
+                              {"t": _valor(f1["mes_a"], f1, dec), "b": True}, {"t": "."}]],
+                "entendido": {"departamento": region, "sector": NOMBRE[sector], "periodo": str(anio), "tema": "Por mes"}}
+    nombres = MESES[m1 - 1].lower() if len(empate) == 1 else \
+        ", ".join(MESES[m - 1].lower() for m in sorted(empate)[:-1]) + " y " + MESES[sorted(empate)[-1] - 1].lower() + " (empatados)"
+    out = [[{"t": f"El mes con {'menos' if menos else 'más'} {que} de {region} en {anio} ({hasta}): "},
+            {"t": nombres, "b": True}, {"t": ", con "}, {"t": _valor(f1["mes_a"], f1, dec), "b": True},
+            {"t": f" (el promedio mensual fue {_valor(prom, f1, dec)})." if len(vals) > 1 else "."}]]
+    if len(vals) > 1:
+        out.append([{"t": "Los meses, de mayor a menor:" if not menos else "Los meses, de menor a mayor:"}])
+        out += [[{"t": MESES[m - 1], "li": "ol"}, {"t": " — "}, {"t": _valor(f["mes_a"], f, dec), "b": True}] for m, f in orden]
+    return {"parrafos": out, "entendido": {"departamento": region, "sector": NOMBRE[sector], "periodo": str(anio),
+                                           "detalle": None if f0["total"] else f0["nombre"], "tema": "Por mes"}}
+
+
 def _variaciones(lista, vista, per, region, sector):
     acum = vista != "mes" and any(f.get("acum_a") is not None for f in lista)
     k = "acum" if acum else "mes"
@@ -463,6 +550,25 @@ _RANKING = (rf"\b(principal(es)?|mayor(es)?|primer[oa]s)\s+{_COSAS}\b"
             r"|\b(que|cual(es)?|cuan|lo|quien(es)?)\b(\s+\w+){0,6}?\s+(mas|menos)\b(?!\s+(de|que)\b)"
             rf"|\b(que|cuales)\s+(son\s+(los|las)\s+)?{_COSAS}\b(?!\s+(de|del)\s)"
             r"|\btop\s*\d")
+_MAS = r"(mas|menos|mayor(es)?|menor(es)?|mejor(es)?|peor(es)?|record|pico|alto|bajo|maximo|minimo|lider(a|es)?|primer lugar)"
+_REGION = r"(regiones|region|departamentos?|zonas?)"
+
+
+def _eje(t):
+    """«region» si la pregunta compara regiones («¿qué región exporta más?», «¿cuál de las regiones…?», «ranking de
+    regiones»); «meses» si compara los meses («¿en qué mes se exportó más?», «el mejor mes del año»); si no, None."""
+    if re.search(rf"\b(que|cual|cuales|en que)\s+(de las\s+)?{_REGION}\b", t) and re.search(rf"\b{_MAS}\b", t) \
+            or re.search(rf"\b{_REGION}\s+(que|con|de)\s+(\w+\s+){{0,2}}{_MAS}\b", t) \
+            or re.search(rf"\b(ranking|comparar|compara|comparacion|entre)\s+(de\s+)?(las\s+|los\s+)?(tres\s+)?{_REGION}\b", t) \
+            or re.search(rf"\b(por|cada)\s+{_REGION}\b", t):
+        return "region"
+    if re.search(r"\b(que|cual|cuales|en que)\s+(fue\s+el\s+|es\s+el\s+)?mes(es)?\b", t) and re.search(rf"\b{_MAS}\b", t) \
+            or re.search(rf"\bmes(es)?\s+(que|con|de|en que)\s+(\w+\s+){{0,3}}{_MAS}\b", t) \
+            or re.search(r"\b(mejor|peor|mayor|menor)\s+mes\b", t) or re.search(r"\b(ranking|comparar|compara)\s+(de\s+)?(los\s+)?meses\b", t):
+        return "meses"
+    return None
+
+
 _PLURAL = r"\b(productos|lotes|especies|ramas|rubros|sectores|actividades|principales|mayores)\b"
 _PARTICIPACION = r"\b(porcentaje|participacion|representa\w*|cuota|que parte|que tanto|peso)\b"
 _NUM = {"dos": 2, "tres": 3, "cuatro": 4, "cinco": 5, "seis": 6, "siete": 7, "ocho": 8, "nueve": 9, "diez": 10}
@@ -483,7 +589,11 @@ def entender(texto, extra=()):
         q["anio"], q["comparar"] = max(anios), min(anios)
     elif anios:
         q["anio"] = anios[0]
-    if re.search(_VARIACIONES, t):
+    eje = _eje(t)
+    if eje:
+        q["tema"] = eje                                                 # «qué región exporta más», «en qué mes se exportó más»
+        q["sentido"] = "menos" if re.search(r"\b(menos|menor|peor|mas bajo|minimo)\b", t) and not re.search(r"\b(mas|mayor|mejor)\b", t) else "mas"
+    elif re.search(_VARIACIONES, t):
         q["tema"] = "variaciones"
     elif re.search(_RANKING, t):
         q["tema"] = "ranking"
