@@ -592,6 +592,83 @@ def responder_anual(q, panel, sector, region, desde=None, hasta=None):
                                            "tema": "Por nivel y año" if niveles else "Por año"}}
 
 
+def _lo_que(q, c):
+    """«la inversión pública», «la inversión en educación», «el gasto corriente de los gobiernos locales»."""
+    inv = c["sector"] == "inversion"
+    fila, item = fila_de(q, c)
+    que = "la inversión pública" if inv else "el gasto corriente no financiero"
+    if item:
+        que += f" en {_nombre_item(item, c['sector'])}"
+    if c["nivel"]:
+        que += f" ({NIVELES[c['nivel']].lower()})"
+    return que
+
+
+def responder_regiones(q, datos, c0):
+    """«¿Qué región invierte más?»: datos = [(región, cuadro)] del mismo mes. Ordena por el monto (mes o acumulado) o,
+    si se pregunta qué creció o cayó más, por la variación real."""
+    k = "acum" if q.get("vista") == "acumulado" else "mes"
+    filas = [(r, fila_de(q, c)[0], c) for r, c in datos]
+    real = all(c["real"] for _, _, c in filas)
+    vkey = f"var_{k}" if real else f"var_{k}_nominal"
+    por_var = q.get("por_var")
+    clave = (lambda f: f[vkey] if f[vkey] is not None else float("-inf")) if por_var else (lambda f: f[f"{k}_a"])
+    menos = q.get("sentido") == "menos"
+    filas.sort(key=lambda x: clave(x[1]), reverse=not menos)
+    a, b, mes = c0["anio"], c0["comparar"], c0["titulo_mes"].lower()
+    cuando = f"de enero a {mes} de {a}" if k == "acum" else f"en {mes} de {a}"
+    que = _lo_que(q, c0)
+    entendido = {"sector": "Inversión pública" if c0["sector"] == "inversion" else "Gasto corriente no financiero",
+                 "periodo": f"{c0['titulo_mes']} {a}", "comparar": str(b), "tema": "Por región"}
+    if len(filas) < 2:
+        return {"parrafos": [[{"t": f"Solo hay datos de {que} {cuando} para {filas[0][0] if filas else 'ninguna región'}: no hay con qué comparar.".replace(" de el ", " del ")}]],
+                "entendido": entendido}
+    r1, f1, _ = filas[0]
+    suma = sum(f[f"{k}_a"] for _, f, _ in filas) or None
+    if por_var:
+        cab = [{"t": f"La región donde {que} {'creció más' if not menos else 'creció menos (o cayó más)'} {cuando}: "}, {"t": r1, "b": True},
+               {"t": f", {_var(f1[vkey], real)} frente a {b}."}]
+    else:
+        cab = [{"t": f"La región con {'menos' if menos else 'más'} {que.split(' (')[0].replace('la ', '', 1).replace('el ', '', 1)}"
+                     f"{' (' + que.split(' (')[1] if ' (' in que else ''} {cuando}: "}, {"t": r1, "b": True}, {"t": ", con "},
+               {"t": f"S/ {_num(f1[f'{k}_a'])} millones", "b": True},
+               {"t": f" ({_num(f1[f'{k}_a'] / suma * 100)} % de lo que suman las {EN_LETRAS.get(len(filas), len(filas))} regiones)." if suma else "."}]
+    out = [cab]
+    for r, f, _ in filas:
+        out.append([{"t": r, "li": "ol"}, {"t": " — "}, {"t": f"S/ {_num(f[f'{k}_a'])} millones", "b": True},
+                    {"t": f" ({_var(f[vkey], real)} frente a {b})", "s": True}])
+    return {"parrafos": out, "entendido": entendido}
+
+
+def responder_meses(q, datos, region, anio):
+    """«¿En qué mes se invirtió más?»: datos = [(mes, cuadro)] de un año; ordena los meses por su monto."""
+    vals = [(m, fila_de(q, c)[0]["mes_a"]) for m, c in datos]
+    vals = [(m, v) for m, v in vals if v is not None]
+    c0 = datos[-1][1] if datos else None
+    entendido = {"departamento": region, "periodo": str(anio), "tema": "Por mes"}
+    if not vals:
+        return {"parrafos": [[{"t": f"No hay meses con datos en {anio}."}]], "entendido": entendido}
+    entendido["sector"] = "Inversión pública" if c0["sector"] == "inversion" else "Gasto corriente no financiero"
+    menos = q.get("sentido") == "menos"
+    orden = sorted(vals, key=lambda x: x[1], reverse=not menos)
+    m1, v1 = orden[0]
+    empate = sorted(m for m, v in orden if abs(v - v1) < 1e-9)
+    if len(empate) == len(vals) and len(vals) > 1:
+        return {"parrafos": [[{"t": f"Todos los meses de {anio} con datos tienen el mismo monto: "}, {"t": f"S/ {_num(v1)} millones", "b": True},
+                              {"t": "."}]], "entendido": entendido}
+    hasta = "de todo el año" if vals[-1][0] == 12 and len(vals) == 12 else f"de {MESES[vals[0][0] - 1].lower()} a {MESES[vals[-1][0] - 1].lower()}"
+    prom = sum(v for _, v in vals) / len(vals)
+    que = _lo_que(q, c0)
+    out = [[{"t": f"El mes con {'menos' if menos else 'más'} {que.split(' (')[0].replace('la ', '', 1).replace('el ', '', 1)} de {region} en {anio} ({hasta}): "},
+            {"t": MESES[m1 - 1].lower() if len(empate) == 1 else ", ".join(MESES[m - 1].lower() for m in empate[:-1]) + " y "
+                  + MESES[empate[-1] - 1].lower() + " (empatados)", "b": True}, {"t": ", con "}, {"t": f"S/ {_num(v1)} millones", "b": True},
+            {"t": f" (el promedio mensual fue S/ {_num(prom)} millones)." if len(vals) > 1 else "."}]]
+    if len(vals) > 1:
+        out.append([{"t": "Los meses, de mayor a menor:" if not menos else "Los meses, de menor a mayor:"}])
+        out += [[{"t": MESES[m - 1], "li": "ol"}, {"t": " — "}, {"t": f"S/ {_num(v)} millones", "b": True}] for m, v in orden]
+    return {"parrafos": out, "entendido": entendido}
+
+
 def _variaciones(v, vista, nivel):
     comp = next((x for x in v["comparaciones"] if x["clave"] == ("mes" if vista == "mes" else "acumulado")), v["comparaciones"][-1])
     nombre = f"{NIVELES[nivel]} · por función" if nivel else "Todos los niveles (nivel · función)"

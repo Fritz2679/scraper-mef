@@ -1,4 +1,8 @@
 """Consulta fiscal en palabras sencillas (sin IA): qué entiende de la pregunta y que responda con las cifras de los cuadros."""
+import io
+
+import pandas as pd
+
 from app.fiscal import consulta
 from tests.test_ejecucion import datos  # noqa: F401  (Loreto con gasto, inversión, PIM e IPC: 2025-01 a 2026-09)
 from tests.test_hidrocarburos import cliente  # noqa: F401
@@ -151,3 +155,34 @@ def test_cada_nivel_en_cada_anio(datos):  # noqa: F811
     # «los últimos tres meses» siguen siendo meses
     assert consulta.entender("inversion de los ultimos tres meses", "16", "inversion")["ultimos"] == 3
     assert consulta.entender("inversion de los ultimos tres años", "16", "inversion")["ultimos_anios"] == 3
+
+
+def test_que_region_y_que_mes_en_inversion_y_gasto(datos):  # noqa: F811
+    """«¿Qué región invierte más?» compara Loreto y Ucayali (la mitad de los montos, el mismo IPC); «¿en qué mes…?», los meses."""
+    from tests.test_api import _csv, zip_de
+    from tests.test_ejecucion import scraper
+
+    uca = {}
+    for k, v in scraper().items():
+        df = pd.read_csv(io.BytesIO(v), encoding="utf-8-sig")
+        df["DEPARTAMENTO"] = "25: UCAYALI"
+        for col in ("DEVENGADO", "PIM"):
+            if col in df:
+                df[col] = df[col] / 2
+        uca[k.replace(" - LOR - SMN - UCA", " - UCA")] = _csv(df)
+    r = datos.post("/v1/cargas", files=[("archivos", ("output_uca.zip", zip_de(uca), "application/zip"))])
+    assert r.status_code == 200, r.text
+    texto = lambda q, s="inversion": " ".join("".join(x["t"] for x in p) for p in datos.get("/v1/consulta", params={"q": q, "sector": s}).json()["respuesta"]["parrafos"])
+    j = datos.get("/v1/consulta", params={"q": "que region invierte mas", "sector": "inversion"}).json()
+    assert j["respuesta"]["entendido"]["tema"] == "Por región"
+    assert [p[0]["t"] for p in j["respuesta"]["parrafos"] if p[0].get("li") == "ol"] == ["Loreto", "Ucayali"]
+    t = texto("que region invierte mas")
+    assert t.startswith("La región con más inversión pública en setiembre de 2026: Loreto") and "66.7 % de lo que suman las dos regiones" in t, t
+    assert texto("que region gasta menos", "gasto").startswith("La región con menos gasto corriente no financiero en setiembre de 2026: Ucayali")
+    assert "de enero a setiembre de 2026" in texto("que region invirtio mas en educacion en lo que va del año")
+    assert texto("en que region crecio mas la inversion").startswith("La región donde la inversión pública creció más")
+    # el mes: todos los meses del ejemplo tienen el mismo monto
+    j = datos.get("/v1/consulta", params={"q": "en que mes se invirtio mas", "sector": "inversion"}).json()
+    assert j["respuesta"]["entendido"]["tema"] == "Por mes" and "mismo monto" in texto("en que mes se invirtio mas")
+    # sin preguntar por regiones o meses, igual que antes
+    assert datos.get("/v1/consulta", params={"q": "inversion de loreto", "sector": "inversion"}).json()["respuesta"]["entendido"]["tema"] is None
