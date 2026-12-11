@@ -414,49 +414,101 @@ def _variaciones(v, vista, nivel):
     return out
 
 
+# ── nombres de proyectos del MEF (en mayúsculas y sin tildes) a texto legible ──
+_TILDES = {"educacion": "educación", "ampliacion": "ampliación", "creacion": "creación", "instalacion": "instalación",
+           "rehabilitacion": "rehabilitación", "construccion": "construcción", "recuperacion": "recuperación",
+           "adquisicion": "adquisición", "renovacion": "renovación", "institucion": "institución", "atencion": "atención",
+           "proteccion": "protección", "prevencion": "prevención", "gestion": "gestión", "electrificacion": "electrificación",
+           "transitabilidad": "transitabilidad", "via": "vía", "vias": "vías", "vehicular": "vehicular", "peatonal": "peatonal",
+           "basica": "básica", "publica": "pública", "publico": "público", "publicos": "públicos", "deportiva": "deportiva",
+           "academica": "académica", "tecnica": "técnica", "tecnico": "técnico", "electrico": "eléctrico", "energia": "energía",
+           "rio": "río", "aguas": "aguas", "potable": "potable", "sanitaria": "sanitaria", "medico": "médico", "medica": "médica",
+           "unica": "única", "ruta": "ruta", "pais": "país", "region": "región", "regional": "regional", "jose": "José",
+           "maria": "María", "raul": "Raúl", "ramon": "Ramón", "jesus": "Jesús", "tecnologico": "tecnológico", "camara": "cámara", "tomas": "tomás", "martin": "martín",
+           "maranon": "marañón", "peru": "Perú", "lopez": "lópez", "garcia": "garcía", "rodriguez": "rodríguez"}
+_SIGLAS = {"i.e.", "i.e", "ie", "iiee", "ii.ee.", "ugel", "ebr", "ebe", "cetpro", "iest", "iestp", "c.p.", "cp", "aa.hh.", "aahh",
+           "pronoei", "unap", "essalud", "minsa", "minedu", "mtc", "ptar", "ptap", "pip", "snip", "iirsa", "ii", "iii", "iv"}
+# después de estas palabras va un nombre propio (con mayúscula)
+_ANTES_DE_NOMBRE = {"distrito", "provincia", "departamento", "region", "localidad", "comunidad", "caserio", "centro", "poblado",
+                    "ciudad", "sector", "asentamiento", "humano", "rio", "carretera", "tramo", "puente", "hospital", "ugel",
+                    "nativa", "campesina", "calle", "jiron", "avenida", "pasaje", "barrio", "anexo", "cuenca", "lago", "quebrada",
+                    "i.e.", "ie", "institucion", "educativa", "colegio"}
+_PROPIOS = {w for n in DEPARTAMENTOS.values() for w in _norm(n).split() if len(w) > 3} | {"iquitos", "nauta", "yurimaguas", "pucallpa", "tarapoto",
+            "moyobamba", "requena", "contamana", "caballococha", "amazonas", "maynas", "ucayali", "maranon", "napo", "nanay", "itaya",
+            "putumayo", "mariscal", "ramon", "castilla", "datem", "alto", "loreto", "san", "martin", "juan", "pablo", "tomas", "victor"}
+
+
+def nombre_proyecto(n):
+    """«MEJORAMIENTO DE LA I.E. 60245 - DISTRITO DE SAN PABLO» -> «Mejoramiento de la I.E. 60245 - distrito de San Pablo»:
+    en minúsculas con tildes, siglas en mayúsculas y nombres propios con mayúscula."""
+    palabras = str(n).strip().split()
+    out, propio = [], False
+    for k, w in enumerate(palabras):
+        b = _norm(w)
+        nucleo = b.strip(",;:()-")
+        if nucleo in _SIGLAS or (any(c.isdigit() for c in nucleo) and any(c.isalpha() for c in nucleo)):
+            out.append(w.upper())
+        else:
+            x = b.replace(nucleo, _TILDES.get(nucleo, nucleo)) if nucleo else b
+            if "-" in nucleo.strip("-"):              # «iquitos-nauta» -> «Iquitos-Nauta»
+                x = "-".join(y[:1].upper() + y[1:] if y in _PROPIOS else y for y in x.split("-"))
+            tras_guion = k > 0 and palabras[k - 1] == "-"
+            if k == 0 or ((nucleo in _PROPIOS or propio or tras_guion) and nucleo not in _ANTES_DE_NOMBRE
+                          and nucleo not in ("de", "del", "la", "las", "los", "y", "en", "-")):
+                x = x[:1].upper() + x[1:] if x[:1].isalpha() else x[:1] + x[1:2].upper() + x[2:]
+            out.append(x)
+        # tras «distrito de», «provincia de»… lo que sigue es nombre propio hasta una coma, un guion o «, provincia…»
+        if nucleo in _ANTES_DE_NOMBRE:
+            propio = True
+        elif nucleo in ("de", "del", "la"):
+            pass
+        elif w.endswith(",") or nucleo in ("-", "y") or not nucleo:
+            propio = False
+    return " ".join(out)
+
+
 def responder_proyectos(j, region, nivel=None, sentido=None):
     """Los proyectos detrás de la variación de la inversión (salida de /v1/proyectos): la función que más explica la
     variación (de todos los niveles, o del nivel pedido) y sus proyectos con mayor devengado. sentido: «crecio» o «cayo»
-    si la pregunta pide la mayor subida o la mayor caída; si no, la mayor variación en valor absoluto."""
+    si la pregunta pide la mayor subida o la mayor caída; si no, la mayor variación en valor absoluto. Las listas van
+    como párrafos cuyo primer trozo lleva «li» (la página los muestra como lista numerada o con viñetas)."""
     mill = lambda v: f"S/ {abs(v) / 1e6:,.1f} mill."
     firma = lambda v: ("+" if v >= 0 else "−") + mill(v)
     p = int(j["periodo"][:4]) * 100 + int(j["periodo"][5:])
     mes, a = MESES[p % 100 - 1].lower(), p // 100
+    largo = {"GOBIERNO NACIONAL": "Gobierno Nacional", "GOBIERNO REGIONAL": "Gobierno Regional", "GOBIERNOS LOCALES": "Gobiernos locales"}
     niveles = [n for n in j["proyectos"] if not nivel or n["nivel"] == {"E": "GOBIERNO NACIONAL", "R": "GOBIERNO REGIONAL", "M": "GOBIERNOS LOCALES"}[nivel]]
     niveles = niveles or j["proyectos"]
-    corto = {"GOBIERNO NACIONAL": "G.N.", "GOBIERNO REGIONAL": "G.R.", "GOBIERNOS LOCALES": "G.L."}
-    par = [[{"t": f"Variación de la inversión de {region} en {mes} de {a} frente a {mes} de {a - 1}, por nivel: "
-                  + "; ".join(f"{corto.get(n['nivel'], n['nivel'])} {firma(n['diferencia'])}" for n in j["proyectos"])}]]
+    entendido = {"departamento": region, "sector": "Inversión pública", "periodo": f"{MESES[p % 100 - 1]} {a}", "comparar": str(a - 1),
+                 "nivel": NIVELES.get(nivel) if nivel else None, "tema": "Proyectos"}
+    par = [[{"t": f"Variación de la inversión de {region}, {mes} de {a} frente a {mes} de {a - 1}:"}]]
+    par += [[{"t": f"{largo.get(n['nivel'], n['nivel'])}: ", "li": "ul"}, {"t": firma(n["diferencia"]), "b": True}] for n in j["proyectos"]]
     funciones = [(n, f) for n in niveles for f in n["funciones"]]
     if not funciones:
-        par.append([{"t": "No hay funciones con proyectos consultados para ese nivel: "
-                          + "; ".join(f"{corto.get(n['nivel'], n['nivel'])}: {n.get('nota') or 'sin funciones'}" for n in niveles) + "."}])
-        return {"parrafos": par, "entendido": {"departamento": region, "sector": "Inversión pública", "periodo": f"{MESES[p % 100 - 1]} {a}",
-                                               "comparar": str(a - 1), "tema": "Proyectos"}}
+        par.append([{"t": "No hay funciones con proyectos consultados para ese nivel ("
+                          + "; ".join(f"{largo.get(n['nivel'], n['nivel'])}: {(n.get('nota') or 'sin funciones').lower()}" for n in niveles) + ")."}])
+        return {"parrafos": par, "entendido": entendido}
     if sentido in ("crecio", "cayo") and any((x[1]["diferencia"] > 0) == (sentido == "crecio") for x in funciones):
         funciones = [x for x in funciones if (x[1]["diferencia"] > 0) == (sentido == "crecio")]
     n, f = max(funciones, key=lambda x: abs(x[1]["diferencia"]))
-    quien = {"GOBIERNO NACIONAL": "Gobierno Nacional", "GOBIERNO REGIONAL": "Gobierno Regional", "GOBIERNOS LOCALES": "los gobiernos locales"}.get(n["nivel"], n["nivel"])
-    par.append([{"t": "La mayor variación la explica la función "}, {"t": _nombre_funcion(f["funcion"]), "b": True},
-                {"t": f" del {quien}" if not quien.startswith("los") else f" de {quien}"},
-                {"t": f": {firma(f['diferencia'])} (de {mill(f['anterior'])} a {mill(f['actual'])})."}])
+    quien = largo.get(n["nivel"], n["nivel"])
+    que = {"crecio": "El mayor aumento", "cayo": "La mayor caída"}.get(sentido, "La mayor variación")
+    par.append([{"t": f"{que} la explica la función "}, {"t": _nombre_funcion(f["funcion"]), "b": True},
+                {"t": f" ({quien.lower() if quien.startswith('Gobiernos') else quien}): {firma(f['diferencia'])}, de {mill(f['anterior'])} a {mill(f['actual'])}."}])
     if f["proyectos"]:
-        cuando = "de este año" if f["diferencia"] >= 0 else "del año anterior (la función cayó)"
-        lista = "; ".join(f"{i}) {x['proyecto']} (cód. {x['codigo']}): {mill(x['devengado'])}" + (f", {x['pct']:,.1f} % de la función" if x.get("pct") is not None else "")
-                          for i, x in enumerate(f["proyectos"][:3], 1))
-        par.append([{"t": f"Sus proyectos con mayor devengado {cuando}: "}, {"t": lista + "."}])
+        cuando = "de este año" if f["diferencia"] >= 0 else "del año anterior, porque la función cayó"
+        par.append([{"t": f"Sus proyectos con mayor devengado {cuando}:"}])
+        for x in f["proyectos"][:3]:
+            extra = " · ".join(filter(None, [f"{x['pct']:,.1f} % de la función" if x.get("pct") is not None else None, f"cód. {x['codigo']}"]))
+            par.append([{"t": nombre_proyecto(x["proyecto"]), "li": "ol"}, {"t": " — "}, {"t": mill(x["devengado"]), "b": True}, {"t": f" ({extra})", "s": True}])
     else:
         par.append([{"t": f["nota"] or "No hay proyectos consultados para esa función."}])
-    otras = [x for x in funciones if x[1] is not f]
-    que = {"crecio": "el mayor aumento", "cayo": "la mayor caída"}.get(sentido, "la mayor variación")
-    par[1][0]["t"] = f"{que[0].upper()}{que[1:]} la explica la función "
+    otras = sorted([x for x in funciones if x[1] is not f], key=lambda x: -abs(x[1]["diferencia"]))
     if otras:
-        otras.sort(key=lambda x: -abs(x[1]["diferencia"]))
-        par.append([{"t": "Otras funciones que explican la variación: " + "; ".join(
-            f"{_nombre_funcion(x[1]['funcion'])} ({corto.get(x[0]['nivel'], x[0]['nivel'])}, {firma(x[1]['diferencia'])})" for x in otras[:3]) + "."}])
-    return {"parrafos": par, "entendido": {"departamento": region, "sector": "Inversión pública", "periodo": f"{MESES[p % 100 - 1]} {a}",
-                                           "comparar": str(a - 1), "nivel": NIVELES.get(nivel) if nivel else None,
-                                           "detalle": _nombre_funcion(f["funcion"]), "tema": "Proyectos"}}
+        par.append([{"t": "Otras funciones que explican la variación:"}])
+        par += [[{"t": f"{_nombre_funcion(x[1]['funcion'])} ({largo.get(x[0]['nivel'], x[0]['nivel']).lower()}): ", "li": "ul"},
+                 {"t": firma(x[1]["diferencia"]), "b": True}] for x in otras[:3]]
+    return {"parrafos": par, "entendido": {**entendido, "detalle": _nombre_funcion(f["funcion"])}}
 
 
 def sugerencias(sector):
