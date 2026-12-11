@@ -51,6 +51,11 @@ FISCAL = [
     ("inversion del III trimestre", "gasto", {"bloque": (9, 3)}),
     ("inversion del segundo semestre", "gasto", {"bloque": (12, 6)}),
     ("inversion 2026 frente al año pasado", "gasto", {"anio": 2026, "anio_rel": None}),
+    # «respecto al año pasado» es la comparación, no el año que se mira (también con «a l» separado por error)
+    ("cuanto varió la inversión de noviembre respecto a l año pasado", "gasto", {"mes": 11, "anio": None, "anio_rel": None}),
+    ("inversion de octubre frente al mismo mes del año anterior", "gasto", {"mes": 10, "anio_rel": None}),
+    ("cuanto crecio la inversion en comparacion con el año pasado", "gasto", {"anio_rel": None, "tema": None}),
+    ("gasto de noviembre vs el año pasado", "inversion", {"mes": 11, "anio_rel": None}),
     ("inversion en los ultimos 4 meses", "gasto", {"ultimos": 4}),
     ("inversion del ultimo trimestre", "gasto", {"ultimos": 3}),
     # qué se pide: variaciones solo si pregunta qué subió o cayó más
@@ -97,6 +102,9 @@ def test_no_corrige_de_mas():
 
 
 def test_tiempo_relativo_y_bloques():
+    # la pregunta del usuario: noviembre del año en curso frente a noviembre del anterior
+    p = consulta.aplicar_tiempo(consulta.entender("cuanto varió la inversión de noviembre respecto a l año pasado", "16", "inversion"), 202611)
+    assert (p["anio"], p["mes"]) == (None, 11)
     p = consulta.aplicar_tiempo({**consulta.entender("inversion del año pasado", "16", "gasto")}, 202609)
     assert (p["anio"], p["vista"]) == (2025, "acumulado")
     p = consulta.aplicar_tiempo({**consulta.entender("inversion del mes pasado", "16", "gasto")}, 202601)
