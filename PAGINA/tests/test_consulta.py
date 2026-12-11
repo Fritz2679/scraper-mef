@@ -108,9 +108,11 @@ def test_proyectos_que_explican_la_variacion(datos, monkeypatch):  # noqa: F811
     # la pregunta del usuario, con «pryecto» mal escrito a propósito
     j = datos.get("/v1/consulta", params={"q": "Cual es el pryecto que explica la mayor variacion en la inversión?", "sector": "inversion"}).json()
     assert j["correcciones"] == [{"escrito": "pryecto", "entendido": "proyectos"}] and j["ir"]["pestana"] == "Proyectos"
-    assert "La mayor variación la explica la función Transporte y Comunicaciones del Gobierno Nacional: +S/ 450.0 mill." in txt(j)
-    assert "1) CARRETERA IQUITOS-NAUTA (cód. 2001621): S/ 300.0 mill., 54.5 % de la función" in txt(j)
+    assert "La mayor variación la explica la función Transporte y Comunicaciones (Gobierno Nacional): +S/ 450.0 mill." in txt(j)
+    # cada proyecto es un renglón de una lista numerada, con el nombre legible
+    fila = next(p for p in j["respuesta"]["parrafos"] if p[0].get("li") == "ol")
+    assert "".join(x["t"] for x in fila) == "Carretera Iquitos-Nauta — S/ 300.0 mill. (54.5 % de la función · cód. 2001621)"
     j = datos.get("/v1/consulta", params={"q": "que obras explican la caida", "sector": "gasto"}).json()
-    assert "La mayor caída la explica la función Educación del Gobierno Regional" in txt(j)
+    assert "La mayor caída la explica la función Educación (Gobierno Regional)" in txt(j)
     j = datos.get("/v1/consulta", params={"q": "proyectos de los gobiernos locales"}).json()
     assert "No hay funciones con proyectos consultados" in txt(j)

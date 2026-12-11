@@ -1536,6 +1536,19 @@
   const asisPuede = (s, g) => !INVITADO || ((INVITADO.permisos || {})[g] || []).includes(s) || (ASIS_SECT[s] && ASIS_SECT[s].fiscal && ((INVITADO.permisos || {}).tres || []).includes("mef"));
   // periodo que pidió «Ver en «Cuadros»» para hidrocarburos, manufactura o empleo (se usa una vez, al armar ese cuadro)
   const asisPeriodo = (sid) => { const x = ASIS.ir; if (!x || x.sid !== sid || x.g !== grupo) return undefined; ASIS.ir = null; return x.periodo; };
+  // párrafos de una respuesta: trozos {t, b (negrita), s (nota pequeña)}; los párrafos cuyo primer trozo lleva «li»
+  // ("ol" o "ul") se juntan en una lista
+  function asisParrafos(parrafos) {
+    let html = "", lista = null;
+    const trozos = (p) => p.map((x) => x.b ? `<b>${esc(x.t)}</b>` : x.s ? `<small>${esc(x.t)}</small>` : esc(x.t)).join("");
+    for (const p of parrafos) {
+      const li = p[0] && p[0].li;
+      if (lista && li !== lista) { html += `</${lista}>`; lista = null; }
+      if (li && !lista) { html += `<${li}>`; lista = li; }
+      html += li ? `<li>${trozos(p)}</li>` : `<p>${trozos(p)}</p>`;
+    }
+    return html + (lista ? `</${lista}>` : "");
+  }
   function asistente() {
     const regiones = ["lor", "smn", "uca"].filter((g) => REG[g] && GRUPOS[g]);
     if (INVITADO && !regiones.some((g) => Object.keys(ASIS_SECT).some((s) => asisPuede(s, g)))) return;
@@ -1619,7 +1632,7 @@
           const e = j.respuesta.entendido, g = deCod(j.ir.departamento), puedeVer = !!g && asisPuede(j.ir.sector, g);
           ASIS.ultimo = { departamento: j.ir.departamento, sector: j.ir.sector };
           const quees = [e.departamento, e.sector, e.periodo, `vs ${e.comparar}`, e.nivel, e.detalle, e.tema].filter(Boolean).map((x) => `<span>${esc(x)}</span>`).join("");
-          espera.innerHTML = `${corr}<div class="asis-entendi">${quees}</div><div class="asis-texto">${j.respuesta.parrafos.map((p) => `<p>${p.map((x) => x.b ? `<b>${esc(x.t)}</b>` : esc(x.t)).join("")}</p>`).join("")}</div>
+          espera.innerHTML = `${corr}<div class="asis-entendi">${quees}</div><div class="asis-texto">${asisParrafos(j.respuesta.parrafos)}</div>
             <div class="asis-acc"><button type="button" data-copiar>Copiar</button>${puedeVer ? `<button type="button" data-ver="${esc(JSON.stringify(j.ir))}">Ver en «${esc(j.ir.pestana || "Cuadros")}»</button>` : ""}</div>`;
         } else espera.innerHTML = `${corr}<div class="asis-texto"><p>${esc(j.aviso || j.mensaje || "No encontré una respuesta.")}</p></div>${j.mensaje && !j.aviso ? chips((j.sugerencias || []).slice(0, 3)) : ""}`;
       } catch (e) { espera.innerHTML = `<div class="asis-texto"><p>No pude responder: ${esc(e.message)}</p></div>`; }
