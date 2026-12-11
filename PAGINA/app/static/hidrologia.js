@@ -415,7 +415,7 @@
     let L;
     try { L = await cargarLeaflet(); } catch (er) { div.innerHTML = `<div class="err-box"><b>No se pudo mostrar el mapa</b><span>${esc(er.message)}. La tabla y el hidrograma de abajo funcionan igual.</span></div>`; return; }
     div.innerHTML = "";
-    const m = L.map(div, { scrollWheelZoom: false, zoomSnap: 0.5 }).setView([-9.2, -75], 5);
+    const m = L.map(div, { zoomSnap: 0.5 }).setView([-9.2, -75], 5);
     L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", { maxZoom: 13, attribution: '© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> · Estaciones: SENAMHI' }).addTo(m);
     // pantalla completa: el mapa ocupa toda la pantalla (Esc o el mismo botón para salir); si el navegador no lo
     // permite (iPhone), el recuadro se agranda a toda la ventana
@@ -434,7 +434,7 @@
     } });
     new Pantalla().addTo(m);
     // al entrar o salir, el mapa se vuelve a encuadrar sobre las estaciones visibles
-    const alCambiar = () => { const activo = document.fullscreenElement === div; div.classList.toggle("completa", activo); m.scrollWheelZoom[activo ? "enable" : "disable"](); setTimeout(() => { m.invalidateSize(); encuadrar(); }, 80); };
+    const alCambiar = () => { const activo = document.fullscreenElement === div; div.classList.toggle("completa", activo); setTimeout(() => { m.invalidateSize(); encuadrar(); }, 80); };
     // para ver el hidrograma (que está debajo, en la página) primero se sale de la pantalla completa
     const salir = () => new Promise((ok) => {
       if (document.fullscreenElement === div) { document.addEventListener("fullscreenchange", () => setTimeout(ok, 120), { once: true }); document.exitFullscreen(); }
