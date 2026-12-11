@@ -1592,7 +1592,7 @@
       try { sug = (await api(`/v1/consulta?${new URLSearchParams({ q: "", ...ctx })}`)).sugerencias || []; } catch (e) { /* sin ejemplos: igual se puede preguntar */ }
       const hola = primera ? "<p>¡Hola! Soy el asistente del Departamento de Estudios Económicos.</p>" : "";
       const donde = r ? `<b>${esc(r.nombre)}</b>` : "";
-      const pie = primera ? `<p>Si no dices la región o el mes, uso ${r ? esc(r.nombre) : "la región abierta"} y el último mes con datos. Escribe como hablas («¿cuánto se invirtió el año pasado?», «expo del primer trimestre»): entiendo verbos en cualquier tiempo, abreviaturas y errores de tipeo, y te digo qué corregí.</p>` : "";
+      const pie = "";
       let cuerpo;
       if (!s && (id === "resumen" || !r)) {
         // el resumen (o la pestaña Perú): todo lo que se puede preguntar de la región
