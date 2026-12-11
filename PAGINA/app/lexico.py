@@ -117,7 +117,9 @@ def tiempo(t):
     anio_rel: -1 «el año pasado», 0 «este año»; mes_rel: -1 «el mes pasado»; periodo: un trimestre o un semestre."""
     out = {"anio_rel": None, "mes_rel": None, "bloque": None}
     # «frente al año pasado», «vs el año anterior»: es la comparación de siempre, no el año que se mira
-    t = re.sub(r"\b(vs|versus|contra|comparad[oa] con|respecto (a|al|del)|frente a|frente al|con el)\s+(el\s+|al\s+|del\s+)?(ano pasado|ano anterior|mismo mes del ano pasado)\b", " ", t)
+    # (con hasta tres palabras en medio: «respecto a lo del año pasado», «comparado con el mismo mes del año anterior»)
+    t = re.sub(r"\b(vs|versus|contra|comparad[oa]s?|comparar|compara|comparacion|respecto|frente|relacion|con el|sobre el|que el)\b"
+               r"(\s+[a-z]+){0,4}?\s+(ano pasado|ano anterior|anterior ano|pasado ano)\b", " ", t)
     if re.search(r"\b(ano pasado|ano anterior|anterior ano|pasado ano)\b", t):
         out["anio_rel"] = -1
     elif re.search(r"\b(ante ?pasado|hace dos anos)\b", t):
@@ -141,6 +143,7 @@ def normalizar(texto):
     """Texto en minúsculas, sin tildes y con el vocabulario de las reglas (ver el docstring del módulo)."""
     t = _norm(texto).replace("–", "-").replace("—", "-")
     t = re.sub(r"[¿?¡!,;:()\"“”«»]", " ", t)
+    t = re.sub(r"\b(a|de) l\b", r"\1l", t)                           # «a l año» -> «al año», «de l mes» -> «del mes»
     t = re.sub(r"\b(iv|iii|ii|i)\s+(trimestre|semestre)\b", lambda m: f"{['i', 'ii', 'iii', 'iv'].index(m.group(1)) + 1} {m.group(2)}", t)
     t = re.sub(r"([a-z])\1{2,}", r"\1", t)                      # «inversiooon» -> «inversion»
     t = re.sub(r"\bs/\.?\s*", "soles ", t)
