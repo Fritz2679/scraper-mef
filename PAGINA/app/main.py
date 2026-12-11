@@ -36,6 +36,22 @@ from .pesca import pesca_cuadros
 from .catalogo import BASES, DEPARTAMENTOS, GRUPOS, NIVELES
 
 app = FastAPI(title="Departamento de estudios BCRP-IQT", version="1.0", docs_url="/docs", redoc_url=None)
+
+
+@app.on_event("startup")
+def _calentar_hidrologia():
+    """Tras cada reinicio o despliegue, arma en segundo plano los archivos de hidrología y la lista de estaciones, para que la primera
+    persona que abra la página no espere ese armado (con los datos desde 2020 tarda varios segundos)."""
+    import threading
+
+    def trabajo():
+        try:
+            if hidrologia.hay_datos():
+                hidrologia.estado()
+                hidrologia.estaciones_de("todos")
+        except Exception:                                       # noqa: BLE001 — si falla, se arma con la primera consulta, como antes
+            pass
+    threading.Thread(target=trabajo, daemon=True).start()
 db.TOPE_CONSULTA_S = 120             # en la página ninguna consulta pasa de 2 min (los scrapers de GitHub no tienen tope)
 _basic = HTTPBasic(auto_error=False)
 ESTATICOS = Path(__file__).parent / "static"

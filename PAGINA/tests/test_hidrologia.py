@@ -51,6 +51,7 @@ def cliente(tmp_path, monkeypatch):
     monkeypatch.delenv("APP_CLAVE", raising=False)
     db.reiniciar_motor()
     hidrologia._armado.update(version=None, carpeta=None, resumen=None)
+    hidrologia._olvidar()
     yield TestClient(app)
     db.reiniciar_motor()
 

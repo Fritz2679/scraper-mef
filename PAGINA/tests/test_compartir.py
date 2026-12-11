@@ -16,6 +16,7 @@ def sitio(tmp_path, monkeypatch):
     monkeypatch.setenv("APP_CLAVE", EQUIPO[1])
     db.reiniciar_motor()
     hidrologia._armado.update(version=None, carpeta=None, resumen=None)
+    hidrologia._olvidar()
     equipo = TestClient(app)
     equipo.auth = EQUIPO
     yield equipo

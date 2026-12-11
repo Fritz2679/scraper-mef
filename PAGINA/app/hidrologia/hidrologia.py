@@ -13,6 +13,7 @@ import os
 import re
 import tempfile
 import threading
+import time
 import unicodedata
 import zipfile
 import zlib
@@ -170,6 +171,7 @@ def guardar(piezas, dia):
                 cx.execute(text("DELETE FROM senamhi_crudo WHERE clave = 'inicio'"))
                 cx.execute(text("INSERT INTO senamhi_crudo (clave, datos, huella, dia, actualizado) VALUES ('inicio', :d, '', :dia, :a)"),
                            {"d": zlib.compress(json.dumps(desde).encode()), "dia": dia, "a": ahora})
+    _olvidar()
     return {"guardadas": guardadas, "omitidas_por_viejas": viejas}
 
 
@@ -237,11 +239,54 @@ def piezas_de_archivo(crudo):
     return out
 
 
+# ── memoria de las piezas de hidrograma ─────────────────────────────────────
+# La base está en la nube: cada consulta es una ida y vuelta. Un hidrograma de varios años leía ~45 piezas, una por una. Las piezas
+# «graf:» ya leídas se guardan en memoria (las últimas _MEM_MAX) hasta que cambian los datos. Quien las recibe no las modifica.
+_MEM_MAX = 160
+_mem = {"v": None, "d": {}}
+_ver = {"v": None, "t": 0.0}
+
+
+def _olvidar():
+    """Tras guardar algo: lo que se tenía en memoria ya no vale."""
+    _ver.update(v=None, t=0.0)
+    _mem.update(v=None, d={})
+
+
+def _en_memoria(clave):
+    v = version()
+    if _mem["v"] != v:
+        _mem.update(v=v, d={})
+    return _mem["d"].get(clave, _mem)                           # _mem como marca de «no está»
+
+
+def _recordar(clave, valor):
+    d = _mem["d"]
+    if len(d) >= _MEM_MAX:
+        d.pop(next(iter(d)))                                    # se va la más antigua
+    d[clave] = valor
+
+
+def _precargar(prefijo):
+    """Trae de una vez (dos consultas) todas las piezas que empiezan con «prefijo» y las deja en memoria."""
+    _en_memoria("")
+    for c, g, _ in _piezas(prefijo):
+        _recordar(c, g)
+
+
 def _leer(clave, defecto=None):
+    graf = clave.startswith("graf:")
+    if graf:
+        x = _en_memoria(clave)
+        if x is not _mem:
+            return defecto if x is None else x
     _tabla()
     with db.motor().connect() as cx:
         r = cx.execute(text("SELECT datos FROM senamhi_crudo WHERE clave = :c"), {"c": clave}).first()
-    return defecto if r is None else json.loads(zlib.decompress(bytes(r[0])))
+    valor = None if r is None else json.loads(zlib.decompress(bytes(r[0])))
+    if graf:
+        _recordar(clave, valor)
+    return defecto if valor is None else valor
 
 
 def _piezas(prefijo):
@@ -292,11 +337,15 @@ def crudo_completo():
 
 
 def version():
-    """Cambia cada vez que se guarda algo: sirve para saber si lo armado en disco sigue vigente."""
+    """Cambia cada vez que se guarda algo: sirve para saber si lo armado en disco sigue vigente. Se consulta a lo más cada 5 s
+    (una página pide varias cosas seguidas); al guardar en este mismo servidor se olvida al instante."""
+    if _ver["v"] is not None and time.monotonic() - _ver["t"] < 5:
+        return _ver["v"]
     _tabla()
     with db.motor().connect() as cx:
         n, a = cx.execute(text("SELECT COUNT(*), MAX(actualizado) FROM senamhi_crudo")).first()
-    return f"{n}-{a or ''}"
+    _ver.update(v=f"{n}-{a or ''}", t=time.monotonic())
+    return _ver["v"]
 
 
 # ── ubicación de las estaciones ──────────────────────────────────────────────
@@ -880,6 +929,11 @@ def estaciones_de(departamento):
     preparado()
     if departamento in _catalogo:
         return _catalogo[departamento]
+    if departamento != "todos":                              # una región: se filtra la lista del país (no se vuelve a leer todo)
+        codigos = _codigos(departamento)
+        lista = [{**e, "departamento_seguro": codigos[e["codigo"]]} for e in estaciones_de("todos") if e["codigo"] in codigos]
+        _catalogo[departamento] = lista
+        return lista
     codigos = _codigos(departamento)
     meta_info = {str(k): v for k, v in (_leer("infoMeta", {}) or {}).items()}
     nombres = {str(e.get("codEstacion")): e.get("nomEstacion", "") for e in _leer("estaciones", []) or []}
@@ -1002,6 +1056,7 @@ def rango(codigo, variable, desde, hasta):
     out = {k: [] for k in claves}
     dud = {"actual": {}, "anterior": {}}
     base = None
+    _precargar(f"graf:{codigo}:{variable}:")
     for y in range(año_hidrologico(desde), año_hidrologico(hasta) + 1):
         s = serie(codigo, variable, y)
         inicio = date(y, 9, 1)
@@ -1028,7 +1083,9 @@ def anios(codigo, variable):
     if (codigo, variable) in no_mide():
         return None
     disponibles = set()
+    _en_memoria("")
     for clave, g, _ in _piezas(f"graf:{codigo}:{variable}:"):
+        _recordar(clave, g)
         if g.get("estado") == "OK" and (g.get("data") or {}).get("fechaHora"):
             y = int(clave.rsplit(":", 1)[1])
             disponibles.update({y, y - 1})
