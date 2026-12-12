@@ -1,13 +1,13 @@
 # Ingresos del MEF (Consulta Amigable de Ingresos) de los gobiernos regionales y locales de Loreto, San Martín y Ucayali,
 # para las hojas INGRESOS G.R. y G.L. del ESTAD (Ejecución del presupuesto → ESTAD). Los guarda en la base «ingresos».
-#   · automático: el día 2 de cada mes, después del scraper del gasto (año en curso; en enero, también el anterior)
+#   · automático: el día 16 de cada mes, después del scraper del gasto (año en curso; en enero, también el anterior)
 #   · a mano: Actions → «Fiscal · ingresos del MEF» → Run workflow (eliges los años, p. ej. 2022-2026)
 # Requiere el secreto DATABASE_URL.
 name: Fiscal · ingresos del MEF
 
 on:
   schedule:
-    - cron: "0 14 2 * *"
+    - cron: "0 14 16 * *"
   workflow_dispatch:
     inputs:
       anios:

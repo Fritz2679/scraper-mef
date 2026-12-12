@@ -10,7 +10,7 @@ descargar un Excel con una hoja por base, con el formato de `PIM_Funcion.xlsx`.
 |---|---|---|
 | 1 | Página, descarga de las 7 bases del MEF (Excel, CSV o JSON), estado de la base de datos y carga de los archivos que genera el scraper de Colab | **lista** |
 | Pesca | Las 3 bases de pesca, cargadas con los Excel mensuales de las DIREPRO (o los LONG de los notebooks de `PESCA/`) | **lista** |
-| 2 | El scraper del MEF corre solo (GitHub Actions, día 2 de cada mes) o con el botón «Actualizar desde el MEF», y carga directo en la base de datos | **lista** |
+| 2 | El scraper del MEF corre solo (GitHub Actions, día 16 de cada mes) o con el botón «Actualizar desde el MEF», y carga directo en la base de datos | **lista** |
 | Empleo | Base de empleo del MTPE (scraper en GitHub Actions, días 2 y 21, o botón «Actualizar empleo»), con el cuadro, el gráfico y el anexo de la síntesis por región | **lista** |
 | Hidrocarburos | Producción por lote y canon de PERUPETRO, que guarda en la página el flujo diario de `HIDROCARBUROS/`, con el cuadro, el gráfico, el anexo por lote y el canon de la síntesis | **lista** |
 | 3 | Ejecución del presupuesto: cuadros de gasto corriente e inversión (var. % real con el IPC de Lima, avance del PIM, comparación entre años), principales variaciones y proyectos (GitHub Actions tras el scraper) | **lista** |
@@ -135,7 +135,7 @@ el `Dockerfile` sirve en cualquier servicio que corra contenedores.
 periodo) y carga `Scrapeo/output` en la base de datos con la misma lógica que subir el `.zip`. Si cambias el scraper
 en el notebook, el servidor usa el cambio.
 
-- **Solo:** el día 2 de cada mes a las 6:00 a. m.: año en curso hasta el último mes cerrado (el MEF sigue
+- **Solo:** el día 16 de cada mes a las 6:00 a. m.: año en curso hasta el último mes cerrado (el MEF sigue
   ajustando los meses anteriores, por eso se vuelve a bajar todo el año).
 - **A mano:** botón «Actualizar desde el MEF» en «Actualizar base de datos» (eliges el periodo; vacío = año en curso),
   o en GitHub: Actions → «Fiscal · scraper del MEF» → Run workflow. La prueba rápida (un mes, solo Loreto) no carga
@@ -187,7 +187,7 @@ Municipalidad tienen cada uno su botón **Descargar Excel** (departamentos y per
 desde el MEF**, que lanza `.github/workflows/fiscal_archivos.yml`: el mismo notebook, pero solo con el bloque de ese
 archivo (`scraper_servidor.py --archivo dev-municipalidad|pim-funcion|pim-municipalidad --departamentos TODOS|16,22`).
 Reemplaza solo esa base (y, en el devengado municipal, el nivel M de DEV Función de esos departamentos); lo demás de la
-base fiscal no se toca. PIM es anual: basta el año. El scraper completo (día 2 de cada mes) los sigue trayendo igual
+base fiscal no se toca. PIM es anual: basta el año. El scraper completo (día 16 de cada mes) los sigue trayendo igual
 (año en curso). Al terminar bien esa corrida programada, «Fiscal · año anterior» (`fiscal_anio_anterior.yml`) vuelve a
 bajar el **año anterior** del devengado por función y por genérica de los tres niveles (Loreto, San Martín y Ucayali, modo
 superficial, tres tramos) y, al terminar, este flujo vuelve a bajar el detalle por municipalidad de ese año (cuatro tramos,
@@ -495,7 +495,7 @@ Cada fila se reconoce por su etiqueta (`concepto`), porque cada región ordena y
 
 **Ruta:** `GET /v1/ejecucion/estad?departamento=&desde=&hasta=&formato=json|xlsx`. El Excel lleva todos los años hasta «hasta».
 
-**Ingresos (hojas INGRESOS G.R. y G.L.).** El scraper es `FISCAL/automatizacion/consulta_amigable/ingresos_mef.py`, de la Consulta Amigable de Ingresos, mensual. Lo corre el flujo «Fiscal · ingresos del MEF» el día 2 de cada mes, o a mano con los años. Guarda la base `ingresos`.
+**Ingresos (hojas INGRESOS G.R. y G.L.).** El scraper es `FISCAL/automatizacion/consulta_amigable/ingresos_mef.py`, de la Consulta Amigable de Ingresos, mensual. Lo corre el flujo «Fiscal · ingresos del MEF» el día 16 de cada mes, o a mano con los años. Guarda la base `ingresos`.
 
 - **Qué baja:** el recaudado por genérica, subgenérica (1-3, 1-4, 1-5), el detalle de donaciones y transferencias (otras unidades de gobierno, canon y sobrecanon, regalías, renta de aduanas, eliminación de exoneraciones, FONCOMUN, FONCOR, asignación especial), por fuente y por rubro.
 - **Claves de la consulta:** 1 nivel, 2 sector, 3 pliego (453, 459, 462), 23 tipo de gobierno local, 5 departamento, 8 fuente, 9 rubro, 17 mes y 18–22 los niveles del clasificador.

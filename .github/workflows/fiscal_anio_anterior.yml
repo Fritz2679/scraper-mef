@@ -1,5 +1,5 @@
-# Año anterior del devengado (Loreto, San Martín y Ucayali), SOLO A MANO (respaldo): desde diciembre de 2026 el año
-# anterior lo actualiza cada mes «Fiscal · datos abiertos (Scraper 2.0)». Vuelve a bajar de la Consulta Amigable todo el AÑO ANTERIOR del devengado por función y por genérica de los tres niveles
+# Año anterior del devengado (Loreto, San Martín y Ucayali): al terminar con éxito la corrida mensual PROGRAMADA del
+# scraper del MEF (día 16), vuelve a bajar todo el AÑO ANTERIOR del devengado por función y por genérica de los tres niveles
 # de gobierno (modo «superficial»: sin PIM, fuentes ni detalle municipal guardado), en tres tramos. Así el año de
 # comparación de los cuadros recoge los ajustes que el MEF sigue haciendo. Al terminar, «Fiscal · archivo del MEF»
 # actualiza el detalle por municipalidad de ese mismo año.
@@ -9,6 +9,9 @@ name: Fiscal · año anterior
 run-name: "Año anterior del devengado (función y genérica, tres niveles)"
 
 on:
+  workflow_run:
+    workflows: ["Fiscal · scraper del MEF"]
+    types: [completed]
   workflow_dispatch:
 
 concurrency:

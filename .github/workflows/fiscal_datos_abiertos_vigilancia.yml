@@ -1,15 +1,12 @@
-# Revisión semanal del Portal de Datos Abiertos del MEF. La carga automática (fiscal_datos_abiertos.yml) solo corre los
-# días 3 y 4; si el MEF publica más tarde algún archivo mensual (gasto o ingresos del año en curso o del anterior), esta
-# revisión lo detecta y lanza «Fiscal · datos abiertos (Scraper 2.0)» con carga (que a su vez rearma los Excel).
-#   · cada lunes a las 07:17 de Lima
+# Revisión del Portal de Datos Abiertos del MEF, SOLO A MANO (sin corrida programada): si hay algún archivo mensual
+# nuevo (gasto o ingresos del año en curso o del anterior), lanza «Fiscal · datos abiertos (Scraper 2.0)» con carga
+# (que a su vez rearma los Excel).
 #   · a mano: Actions → «Fiscal · datos abiertos · revisión semanal» → Run workflow
 # Lanza la carga solo si hay un archivo mensual publicado este mes y posterior a la última carga que terminó bien;
 # si no hay nada nuevo, no hace nada.
 name: Fiscal · datos abiertos · revisión semanal
 
 on:
-  schedule:
-    - cron: "17 12 * * 1"           # lunes, 12:17 UTC = 07:17 en Lima
   workflow_dispatch:
 
 concurrency:

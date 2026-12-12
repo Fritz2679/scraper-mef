@@ -297,7 +297,7 @@ Es un proyecto aparte, con su propio documento de contexto: **`EXPORT/exportacio
 
 ## Fase 2 · scraper del MEF en el servidor
 
-`Fiscal_Scraper.ipynb` también corre sin Colab en GitHub Actions (`.github/workflows/fiscal_scraper.yml`, día 2 de cada mes, o
+`Fiscal_Scraper.ipynb` también corre sin Colab en GitHub Actions (`.github/workflows/fiscal_scraper.yml`, día 16 de cada mes, o
 el botón «Actualizar desde el MEF» del API) mediante `FISCAL/automatizacion/consulta_amigable/scraper_servidor.py`, que ejecuta las celdas
 del notebook y carga `Scrapeo/output` en la base de datos del API (Neon). Al editar el notebook, mantener en el BLOQUE 2
 las variables `PRUEBA_RAPIDA`, `AÑO_INICIO`, `MES_INICIO`, `AÑO_FIN`, `MES_FIN` y `WORKERS` (el servidor las fija) y la ruta

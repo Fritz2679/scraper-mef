@@ -11,9 +11,9 @@ FISCAL/
 │   └── Fiscal_Proyectos.ipynb        proyectos detrás de las variaciones de la inversión
 │
 ├── automatizacion/               lo que corre en GitHub Actions (.github/workflows/fiscal_*.yml)
-│   ├── datos_abiertos/               PROCESO PRINCIPAL (días 3 y 4)
+│   ├── datos_abiertos/               solo a mano (comparación con el scraper)
 │   │   └── datos_abiertos.py             Scraper 2.0: gasto, ingresos y proyectos desde los datos abiertos del MEF
-│   ├── consulta_amigable/            último mes cerrado (día 2) y respaldo
+│   ├── consulta_amigable/            PROCESO PRINCIPAL (día 16 de cada mes, 06:00)
 │   │   ├── scraper_servidor.py           corre Fiscal_Scraper y carga lo descargado en la base (Neon)
 │   │   ├── ingresos_mef.py               ingresos de los Gobiernos Regionales y Locales (Consulta Amigable de Ingresos)
 │   │   ├── gasto_funcion.py              devengado por función de un departamento y periodo (CSV, sin tocar la base)

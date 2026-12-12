@@ -3,11 +3,9 @@
 # MEF y las compara con lo que tiene la página. También arma, solo para comparar (aún no se cargan), los INGRESOS
 # («Recaudado Mensual», ~6 MB por año) y los PROYECTOS detrás de las variaciones del último mes. «cargar» guarda el gasto
 # y también los ingresos y los proyectos (las diferencias con lo que había quedan en el informe, sin frenar la carga).
-#   · cada mes, los días 3 y 4 a las 06:40 de Lima, CON CARGA: el MEF publica el archivo mensual el día 2 por la tarde.
-#     Reemplaza en la página el año en curso y el anterior (gasto, ingresos y proyectos), incluido el último mes cerrado
-#     que el scraper del MEF raspó el día 2 (si el MEF aún no lo publicó, ese mes se queda como estaba)
-#   · cada lunes, si el MEF publicó tarde un archivo mensual: la lanza «Fiscal · datos abiertos · revisión semanal»
-#   · a mano: Actions → «Fiscal · datos abiertos (Scraper 2.0)» → Run workflow
+#   · SOLO A MANO (sin corrida programada; la base la actualiza cada mes «Fiscal · scraper del MEF», día 16):
+#     Actions → «Fiscal · datos abiertos (Scraper 2.0)» → Run workflow. Con «cargar», reemplaza en la página los años
+#     elegidos (gasto, ingresos y proyectos)
 #   · si cargó gasto o inversión nuevos, lanza al terminar «Fiscal · procesamiento» (los Excel de «Archivos» quedan
 #     iguales a la página)
 # El informe sale en el resumen de la corrida; el detalle de cada diferencia y las tablas armadas, en el artefacto
@@ -16,8 +14,6 @@ name: Fiscal · datos abiertos (Scraper 2.0)
 run-name: "Scraper 2.0 · ${{ inputs.anios || 'año en curso y anterior' }} · ${{ (github.event_name == 'schedule' || inputs.cargar) && 'CARGA' || 'comparación' }}"
 
 on:
-  schedule:
-    - cron: "40 11 3,4 * *"          # días 3 y 4, 11:40 UTC = 06:40 en Lima
   workflow_dispatch:
     inputs:
       anios:

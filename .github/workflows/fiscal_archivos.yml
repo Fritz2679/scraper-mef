@@ -4,7 +4,7 @@
 #   · pim-municipalidad → PIM Funcion.Municipalidad (PIM 2.6 por función y municipalidad, anual)
 # Corre el mismo notebook (FISCAL/notebooks/Fiscal_Scraper.ipynb) solo con el bloque de ese archivo y carga en la base solo esa base.
 # Se lanza desde la página («MEF · 3 archivos» → Actualizar) o a mano: Actions → este flujo → Run workflow.
-# Además, cada mes, después de «Fiscal · año anterior» (que corre tras la corrida programada del scraper completo, día 2),
+# Además, cada mes, después de «Fiscal · año anterior» (que corre tras la corrida programada del scraper completo, día 16),
 # vuelve a bajar el detalle por municipalidad (dev-municipalidad) de todo el AÑO ANTERIOR, en cuatro tramos: el scraper
 # completo ya trae el año en curso, así que la serie queda al día desde enero del año anterior hasta el último mes cerrado.
 name: Fiscal · archivo del MEF (25 departamentos)
