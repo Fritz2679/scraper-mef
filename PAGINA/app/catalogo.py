@@ -19,7 +19,6 @@ GRUPOS = {"inversion": "Inversión · genérica 2.6", "gasto": "Gasto total · t
           "pesca": "Pesca · DIREPRO, VBP a precios de 2007",
           "empleo": "Empleo · MTPE, Planilla Electrónica",
           "manufactura": "Manufactura · IVF de DIREPRO y empresas",
-          "hidrocarburos": "Hidrocarburos · PERUPETRO",
           "comercio": "Exportaciones e importaciones · ESTAD"}
 
 
@@ -109,21 +108,6 @@ BASES = {b.id: b for b in [
          ["AÑO", "MES", "REGIÓN", "ACTIVIDAD_ECONOMICA", "EMPLEO"], [8, 6, 20, 24, 12], valor="EMPLEO", usa_niveles=False,
          descripcion="MTPE (PLAME y T-Registro): trabajadores por mes, región y actividad económica (Agrícola, Minería, Manufactura, "
                      "Construcción, Comercio, Servicios y No precisa). Aparte del total, que vive en «empleo»."),
-    # Hidrocarburos (HIDROCARBUROS/perupetro_produccion.md): los CSV que el flujo diario deja en Drive (DATA)
-    Base("hidro-produccion", "hidrocarburos", "Producción fiscalizada por lote", "Producción de hidrocarburos", "HIDROCARBUROS",
-         ["AÑO", "MES", "DEPARTAMENTO", "ZONA", "OPERADOR", "LOTE", "LOTE_HISTORICO", "PRODUCTO", "UNIDAD", "VOLUMEN", "PROMEDIO_DIARIO", "FUENTE"],
-         [8, 6, 18, 14, 28, 10, 14, 14, 10, 14, 14, 34], valor="VOLUMEN", usa_niveles=False, reemplaza_periodo=True,
-         descripcion="PERUPETRO: petróleo, LGN y condensado (barriles) y gas natural (MPC) fiscalizados por mes, lote y operador. "
-                     "Los meses que la estadística mensual aún no publica salen de la producción diaria."),
-    Base("hidro-canon", "hidrocarburos", "Canon y sobrecanon petrolero transferido", "Canon petrolero", "CANON PETROLERO",
-         ["AÑO", "MES", "DEPARTAMENTO", "CANON_MM_SOLES"], [8, 6, 18, 16], valor="CANON_MM_SOLES", usa_niveles=False,
-         reemplaza_periodo=True, formato_valor="#,##0.00",
-         descripcion="PERUPETRO: canon y sobrecanon petrolero transferido a cada departamento por mes (millones de soles)."),
-    Base("hidro-expo-empresa", "hidrocarburos", "Exportaciones de petróleo crudo por empresa (SUNAT)", "Exportaciones de crudo por empresa",
-         "EXPO CRUDO", ["AÑO", "MES", "DEPARTAMENTO", "RUC", "EMPRESA", "FOB_MM_USD"], [8, 6, 14, 14, 30, 14], valor="FOB_MM_USD",
-         usa_niveles=False, reemplaza_periodo=True, formato_valor="#,##0.000",
-         descripcion="Exportaciones de petróleo crudo por empresa exportadora (RUC) y mes, en millones de US$ (Excel «Petróleo crudo - "
-                     "Loreto», hoja Consolidado). Se cruzan con el lote que operaba cada empresa según la producción de PERUPETRO."),
     # Exportaciones (EXPORT/info_export.md): el ESTAD de cada región, en largo; FOB en miles de US$
     Base("expo-estad", "comercio", "Exportaciones por grupo de productos (ESTAD)", "Exportaciones", "EXPORTACIONES",
          ["AÑO", "MES", "DEPARTAMENTO", "ORDEN", "NIVEL", "TIPO", "GRUPO", "RUBRO", "FOB"], [8, 6, 14, 8, 10, 30, 28, 32, 12],

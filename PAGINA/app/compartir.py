@@ -21,15 +21,15 @@ from . import db
 COOKIE = "acceso_invitado"
 
 # lo que se puede compartir en cada pestaña: (id, nombre en pantalla)
-SECTORES_REGION = [("pesca", "Pesca"), ("hidro", "Hidrocarburos"), ("manu", "Manufactura"), ("empleo", "Empleo"), ("expo", "Exportaciones"),
+SECTORES_REGION = [("pesca", "Pesca"), ("manu", "Manufactura"), ("empleo", "Empleo"), ("expo", "Exportaciones"),
                    ("impo", "Importaciones"), ("gasto", "Gasto corriente no financiero"), ("inversion", "Inversión pública"),
                    ("hidrologia", "Hidrología (SENAMHI)"), ("drae", "Gráficos DRAE")]
 SECTORES_PERU = [("hidro-peru", "Ríos del Perú (SENAMHI): mapa, hidrogramas y descargas"), ("empleo", "Empleo: total, por sectores y LONG de las 26 regiones"),
                  ("mef", "MEF: 3 archivos y 25 departamentos"), ("bases", "Bases comparativas (pesca y empleo de las tres regiones)")]
 # qué sectores existen en cada región (los mismos que muestra la página)
-EXISTEN = {"lor": {"pesca", "hidro", "manu", "empleo", "expo", "impo", "gasto", "inversion", "hidrologia", "drae"},
+EXISTEN = {"lor": {"pesca", "manu", "empleo", "expo", "impo", "gasto", "inversion", "hidrologia", "drae"},
            "smn": {"pesca", "manu", "empleo", "expo", "gasto", "inversion", "hidrologia", "drae"},
-           "uca": {"pesca", "hidro", "manu", "empleo", "expo", "gasto", "inversion", "hidrologia", "drae"},
+           "uca": {"pesca", "manu", "empleo", "expo", "gasto", "inversion", "hidrologia", "drae"},
            "tres": {"hidro-peru", "empleo", "mef", "bases"}}
 PESTAÑAS = {"lor": "Loreto", "smn": "San Martín", "uca": "Ucayali", "tres": "Perú"}
 TAB_DE_DEPTO = {"16": "lor", "22": "smn", "25": "uca"}
@@ -40,8 +40,7 @@ NACIONAL = {"gasto": "mef", "inversion": "mef", "empleo": "empleo", "hidrologia"
 SECTOR_DE_BASE = {"inv-dev-funcion": "inversion", "inv-dev-municipalidad": "inversion", "inv-dev-fuente": "inversion", "inv-pim-funcion": "inversion",
                   "inv-pim-municipalidad": "inversion", "inv-proyectos": "inversion", "gasto-dev-generica": "gasto", "gasto-dev-fuente": "gasto",
                   "pesca-loreto": "pesca", "pesca-san-martin": "pesca", "pesca-ucayali": "pesca", "manu-ivf": "manu", "empleo": "empleo",
-                  "empleo-sectores": "empleo", "hidro-produccion": "hidro", "hidro-canon": "hidro", "hidro-expo-empresa": "hidro",
-                  "expo-estad": "expo", "impo-estad": "impo"}
+                  "empleo-sectores": "empleo", "expo-estad": "expo", "impo-estad": "impo"}
 _candado = threading.Lock()
 _tabla_lista = None
 
@@ -157,10 +156,6 @@ def _lista(valor):
     return [x.strip() for x in (valor or "").split(",") if x.strip()]
 
 
-def depto_ok_o_todos(sector, d):
-    return ("todos", sector) if d == "todos" else ("depto", sector, d)
-
-
 def _estaciones_permitidas(perm):
     """Códigos de estación que puede ver: todas con «Ríos del Perú»; si no, las de las regiones con Hidrología."""
     from .hidrologia import hidrologia
@@ -178,8 +173,7 @@ RUTAS_DE_DESCARGA = {"/v1/descargas", "/v1/descargas/vista-previa", "/v1/descarg
 
 def es_descarga(metodo, ruta, q):
     """¿La petición baja datos en un archivo (CSV, Excel) o su vista previa? Las imágenes se arman en el navegador y no pasan por aquí."""
-    return (ruta in RUTAS_DE_DESCARGA or q.get("formato", "json") not in ("json", "") or
-            (ruta == "/v1/hidrocarburos/mapa" and str(q.get("descargar", "")).lower() in ("true", "1")))
+    return (ruta in RUTAS_DE_DESCARGA or q.get("formato", "json") not in ("json", ""))
 
 
 def permitido(perm, metodo, ruta, q, descargas=False):
@@ -219,7 +213,7 @@ def permitido(perm, metodo, ruta, q, descargas=False):
     elif ruta == "/v1/consulta":
         # el asistente: basta con tener alguno de sus sectores en alguna parte; el endpoint revisa con depto_ok el
         # sector y la región que pide cada pregunta
-        if not any(cualquier_region(perm, s_) for s_ in ("pesca", "hidro", "manu", "empleo", "expo", "impo", "gasto", "inversion")):
+        if not any(cualquier_region(perm, s_) for s_ in ("pesca", "manu", "empleo", "expo", "impo", "gasto", "inversion")):
             return no
     elif ruta in ("/v1/variaciones", "/v1/proyectos"):
         exigencias = [("depto", "inversion", q.get("departamento", ""))]
@@ -227,10 +221,6 @@ def permitido(perm, metodo, ruta, q, descargas=False):
         exigencias = [("depto", "pesca", q.get("departamento", ""))]
     elif ruta == "/v1/cuadros/exportaciones":
         exigencias = [("depto", "impo" if q.get("flujo") == "impo" else "expo", q.get("departamento", ""))]
-    elif ruta in ("/v1/cuadros/hidrocarburos", "/v1/cuadros/hidrocarburos/empresas", "/v1/cuadros/hidrocarburos/exportaciones"):
-        exigencias = [depto_ok_o_todos("hidro", q.get("departamento", ""))]
-    elif ruta == "/v1/hidrocarburos/mapa":
-        exigencias = [("todos", "hidro")]
     elif ruta == "/v1/cuadros/manufactura":
         exigencias = [("depto", "manu", q.get("departamento", ""))]
     elif ruta == "/v1/cuadros/empleo":

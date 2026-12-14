@@ -5,7 +5,7 @@ import pandas as pd
 
 from app.fiscal import consulta
 from tests.test_ejecucion import datos  # noqa: F401  (Loreto con gasto, inversión, PIM e IPC: 2025-01 a 2026-09)
-from tests.test_hidrocarburos import cliente  # noqa: F401
+from tests.test_pesca import cliente  # noqa: F401
 
 
 def test_entiende_la_pregunta():

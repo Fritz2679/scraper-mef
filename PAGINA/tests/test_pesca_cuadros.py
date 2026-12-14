@@ -4,7 +4,7 @@ import io
 import pandas as pd
 from openpyxl import load_workbook
 
-from tests.test_hidrocarburos import cliente  # noqa: F401
+from tests.test_pesca import cliente  # noqa: F401
 from app.pesca.pesca import LOR_COLUMNAS, SMN_COLUMNAS, UCA_COLUMNAS
 
 MESES = [(2025, m) for m in range(1, 13)] + [(2026, m) for m in range(1, 4)]

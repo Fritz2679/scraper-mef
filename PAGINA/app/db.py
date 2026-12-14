@@ -481,7 +481,7 @@ def progreso(corridas):
     return salida
 
 
-# ── Documentos (p. ej. el mapa de lotes de hidrocarburos): un archivo por nombre ──
+# ── Documentos (notas, ESTAD fiscal, archivos de los notebooks): un archivo por nombre ──
 def _documentos():
     crear_tablas("CREATE TABLE IF NOT EXISTS documentos (nombre TEXT PRIMARY KEY, contenido TEXT, modificado TEXT, fecha TEXT)")
 

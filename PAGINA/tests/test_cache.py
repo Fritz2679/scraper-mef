@@ -4,7 +4,7 @@ import pandas as pd
 from app import db
 from tests.test_api import zip_de
 from tests.test_ejecucion import scraper
-from tests.test_hidrocarburos import cliente  # noqa: F401  (base vacía por prueba)
+from tests.test_pesca import cliente  # noqa: F401  (base vacía por prueba)
 
 
 def _contar_lecturas(monkeypatch):

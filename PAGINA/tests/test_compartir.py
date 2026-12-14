@@ -59,12 +59,12 @@ def test_el_invitado_ve_solo_lo_que_se_le_dio(sitio):
     # otra región, otro sector, todo el país, bases crudas
     for url in ("/v1/cuadros/pesca?departamento=22", "/v1/cuadros/manufactura?departamento=16", "/v1/cuadros/ejecucion?departamento=16&sector=gasto",
                 "/v1/hidrologia/estaciones?departamento=22", "/v1/hidrologia/estaciones?departamento=todos", "/v1/hidrologia/descargar?archivo=diario",
-                "/v1/hidrologia/descargar?archivo=todo", "/v1/hidrologia/crudo/indice", "/v1/drae?departamento=16", "/v1/hidrocarburos/mapa",
+                "/v1/hidrologia/descargar?archivo=todo", "/v1/hidrologia/crudo/indice", "/v1/drae?departamento=16",
                 "/v1/descargas/vista-previa?base=pesca-loreto,empleo&departamento=22&desde=2026-01&hasta=2026-02",
                 "/v1/descargas/vista-previa?base=expo-sunat&departamento=16&desde=2026-01&hasta=2026-02", "/v1/mef/archivos", "/v1/contraste/ejecucion?departamento=16"):
         assert g.get(url).status_code == 403, url
     # administrar, subir, actualizar: nunca
-    for url in ("/v1/compartir", "/v1/estado/espacio", "/v1/ipc", "/v1/fiscal/archivos", "/v1/hidrocarburos/archivos", "/v1/exportaciones/sunat?departamento=16"):
+    for url in ("/v1/compartir", "/v1/estado/espacio", "/v1/ipc", "/v1/fiscal/archivos", "/v1/exportaciones/sunat?departamento=16"):
         assert g.get(url).status_code == 403, url
     assert g.post("/v1/cargas").status_code == 403 and g.post("/v1/hidrologia/crudo", json={"piezas": []}).status_code == 403
     assert g.post("/v1/compartir", json={"nombre": "x", "permisos": {"lor": ["pesca"]}}).status_code == 403
@@ -111,8 +111,8 @@ def test_vence_y_se_revoca(sitio):
 def test_crear_pide_datos_y_limpia_permisos(sitio):
     assert sitio.post("/v1/compartir", json={"nombre": "", "permisos": {"lor": ["pesca"]}}).status_code == 422
     assert sitio.post("/v1/compartir", json={"nombre": "X", "permisos": {}}).status_code == 422
-    assert sitio.post("/v1/compartir", json={"nombre": "X", "permisos": {"smn": ["hidro", "impo"], "otra": ["pesca"]}}).status_code == 422    # hidro e impo no existen en San Martín
-    assert sitio.post("/v1/compartir", json={"nombre": "X", "permisos": {"smn": ["hidro", "pesca"]}}).status_code == 200
+    assert sitio.post("/v1/compartir", json={"nombre": "X", "permisos": {"smn": ["hidro", "impo"], "otra": ["pesca"]}}).status_code == 422    # sectores que no existen en San Martín
+    assert sitio.post("/v1/compartir", json={"nombre": "X", "permisos": {"smn": ["impo", "pesca"]}}).status_code == 200
     assert compartir.listar()[0]["permisos"] == {"smn": ["pesca"]}
     assert "huella" not in str(sitio.get("/v1/compartir").json())
 
@@ -152,13 +152,13 @@ def test_sin_permiso_de_descarga_ve_pero_no_baja_datos(sitio):
     g = entrar(invitar(sitio, {"lor": ["pesca", "hidrologia", "hidro"]}, descargas=False)["enlace"])
     assert g.get("/v1/acceso/yo").json()["descargas"] is False
     # ve los cuadros, los gráficos y el mapa (lo que arma la página y se copia o baja como imagen)
-    for url in ("/v1/cuadros/pesca?departamento=16", "/v1/hidrologia/estaciones?departamento=16", "/v1/hidrocarburos/mapa",
+    for url in ("/v1/cuadros/pesca?departamento=16", "/v1/hidrologia/estaciones?departamento=16",
                 "/v1/hidrologia/serie?estacion=240001&variable=NIVEL&anio=2026"):
         assert g.get(url).status_code not in (401, 403), url
     # no baja archivos de datos (CSV, Excel), ni su vista previa
     for url in ("/v1/cuadros/pesca?departamento=16&formato=xlsx", "/v1/hidrologia/descargar?archivo=diario&departamento=16",
                 "/v1/descargas/vista-previa?base=pesca-loreto&departamento=16&desde=2026-01&hasta=2026-02",
-                "/v1/descargas?base=pesca-loreto&departamento=16&desde=2026-01&hasta=2026-02&formato=csv", "/v1/hidrocarburos/mapa?descargar=true"):
+                "/v1/descargas?base=pesca-loreto&departamento=16&desde=2026-01&hasta=2026-02&formato=csv"):
         r = g.get(url)
         assert r.status_code == 403 and "no descargar los datos" in r.json()["detail"], url
     assert g.post("/v1/bcrp/excel", json={}).status_code == 403

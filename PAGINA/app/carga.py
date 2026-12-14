@@ -4,8 +4,8 @@ las bases del catálogo.
 Se reconocen los archivos por su nombre, el mismo que usan Fiscal_Scraper y los scrapers anteriores:
   DEV Funcion.<Nivel> AAAA - Mes MM - ….csv   DEV InvFuente.<Nivel> …   DEV Generica.<Nivel> …   DEV Deuda.<Nivel> …
   DEV Fuente.<Nivel> …   PIM Funcion AAAA - ….csv   PIM Funcion.Municipalidad AAAA - ….csv
-Los CSV de CONTROL del scraper del MEF van a controles.py (contraste con lo publicado); los LOG se ignoran. Los CSV de PERUPETRO (PP_produccion_lote_mes_…, PP_produccion_gas_lote_mes_…,
-PP_canon_departamento_mes.csv) van a hidrocarburos.py. Los Excel de pesca (crudos de las DIREPRO o LONG de los notebooks) se reconocen
+Los CSV de CONTROL del scraper del MEF van a controles.py (contraste con lo publicado); los LOG se ignoran.
+Los Excel de pesca (crudos de las DIREPRO o LONG de los notebooks) se reconocen
 por sus hojas: ver pesca.py.
 """
 import io
@@ -25,7 +25,6 @@ from .drae import drae
 from .empleo import empleo
 from .exportaciones import exportaciones, sunat_expo, sunat_impo
 from .fiscal import controles, estad_fiscal, ipc
-from .hidrocarburos import hidrocarburos
 from .manufactura import manufactura
 from .pesca import pesca
 from .catalogo import BASES, INTERNAS, NIVEL_DE_CORTO, NIVEL_MEF, NIVEL_PIM
@@ -160,7 +159,7 @@ def leer_archivos(raiz):
     raiz = Path(raiz)
     por_bloque, avisos = {}, []
     huecos = []
-    pim, pim_muni, de_pesca, de_empleo, de_hidro, de_estad, de_sunat, de_impo = [], [], [], [], [], [], [], []
+    pim, pim_muni, de_pesca, de_empleo, de_estad, de_sunat, de_impo = [], [], [], [], [], [], []
     de_manu = []
     for n_archivo, ruta in enumerate(sorted(raiz.rglob("*"))):
         if not ruta.is_file() or ruta.name.startswith(("CONTROL", "LOG", ".")):
@@ -213,9 +212,6 @@ def leer_archivos(raiz):
             if manufactura.reconocer(ruta):               # IVFM de una región (índice de volumen físico manufacturero)
                 de_manu.append((n_archivo, ruta))
                 continue
-            if hidrocarburos.es_expo_crudo(ruta):          # exportaciones de crudo por empresa (hoja Consolidado)
-                de_hidro.append((n_archivo, ruta, "expo"))
-                continue
             try:
                 es_pesca = pesca.reconocer(ruta)
             except Exception:                         # no es un Excel legible
@@ -238,11 +234,8 @@ def leer_archivos(raiz):
             continue
         if ruta.suffix.lower() != ".csv":
             continue
-        t = hidrocarburos.tipo(ruta.name)
         m = _RE_DEV.match(ruta.name)
-        if t:
-            de_hidro.append((n_archivo, ruta, t))
-        elif m:
+        if m:
             df = _leer_csv(ruta).assign(_archivo=n_archivo)
             df["_nivel"] = NIVEL_DE_CORTO[m.group(2)]
             solo = _RE_SOLO.search(ruta.name)
@@ -301,10 +294,6 @@ def leer_archivos(raiz):
         if not df.empty:
             bases["manu-ivf"] = df
         avisos += avisos_manu
-    if de_hidro:
-        de_hidrocarburos, avisos_hidro = hidrocarburos.leer(de_hidro)
-        bases.update(de_hidrocarburos)
-        avisos += avisos_hidro
     if de_estad:
         del_estad, avisos_estad = exportaciones.leer(de_estad)
         bases.update(del_estad)
@@ -346,23 +335,6 @@ def leer_archivos(raiz):
                           ("se usó el crudo (gana al LONG) o, entre crudos, el último." if b.grupo == "pesca" else "se usó el último."))
             bases[base_id] = df[df["_archivo"] == ultimo]
     return {k: v for k, v in bases.items() if v is not None}, avisos
-
-
-def _expo_al_almacen():
-    """Las exportaciones de crudo por empresa también van a DATA del almacén (PP_exportaciones_crudo_empresa.csv): el
-    notebook del mapa las lee de ahí para la pestaña «Empresas» de cada lote."""
-    from . import almacen
-    nombre = "PP_exportaciones_crudo_empresa.csv"
-    try:
-        datos = db.leer_todo("hidro-expo-empresa").to_csv(index=False).encode("utf-8-sig")
-        previo = next((x["id"] for x in almacen.hijos(almacen.CARPETA_DATA) if x["name"] == nombre), None)
-        if previo:
-            almacen.reemplazar(previo, datos)
-        else:
-            almacen.crear(nombre, almacen.CARPETA_DATA, datos, "text/csv")
-        return f"Exportaciones de crudo: copiadas a DATA/{nombre} para el mapa (se ven en la próxima corrida del mapa)."
-    except Exception as e:
-        return f"Exportaciones de crudo: no se pudieron copiar a DATA para el mapa ({e})."
 
 
 def _depurada_al_estad(df):
@@ -443,12 +415,10 @@ def cargar(origen, archivos, excluir=()):
         filas = db.guardar(base_id, df)
         resumen["bases"][base_id] = {"filas": filas, "departamentos": sorted(df["_depto"].unique().tolist()),
                                      "periodos": sorted({f"{a}" if m == 0 else f"{a}-{m:02d}" for a, m in zip(df["_anio"], df["_mes"])})}
-    if "hidro-expo-empresa" in bases:
-        resumen["avisos"].append(_expo_al_almacen())
     if "expo-sunat" in bases:
         resumen["avisos"] += _depurada_al_estad(bases["expo-sunat"])
     if not bases and not avisos_ipc and not n_ctl and not any("gráficos DRAE guardados" in x for x in resumen["avisos"]):
-        resumen["avisos"].append("No se encontró ningún archivo de los scrapers, de pesca, de empleo ni de hidrocarburos en lo que subiste.")
+        resumen["avisos"].append("No se encontró ningún archivo de los scrapers, de pesca ni de empleo en lo que subiste.")
     db.registrar_carga(origen, resumen)
     return resumen
 

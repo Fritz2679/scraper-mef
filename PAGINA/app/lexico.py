@@ -83,7 +83,7 @@ ABREV = {
     "gore": "gobierno regional", "goreloreto": "gobierno regional loreto", "muni": "municipalidad", "munis": "municipalidades",
     "municipio": "municipalidad", "municipios": "municipalidades", "alcaldia": "municipalidad", "alcaldias": "municipalidades",
     "minsa": "salud", "minedu": "educacion", "mtc": "transporte", "mef": "presupuesto",
-    "manu": "manufactura", "hidro": "hidrocarburos", "fabricas": "manufactura", "industria": "industria",
+    "manu": "manufactura", "fabricas": "manufactura", "industria": "industria",
     "iquitos": "loreto", "yurimaguas": "loreto", "nauta": "loreto", "pucallpa": "ucayali", "tarapoto": "san martin",
     "moyobamba": "san martin", "lor": "loreto", "smn": "san martin", "uca": "ucayali", "sanmartin": "san martin",
     "petro": "petroleo", "oro negro": "petroleo", "colegios": "colegios", "pistas": "carreteras", "pista": "carreteras",
