@@ -22,7 +22,6 @@ scraper (o carga de una plantilla) → base de datos → descargas en Excel → 
 
 | Sección | Cuadros y anexos | Fuente (según los informes) | Cómo entra al API | Estado |
 |---|---|---|---|---|
-| Resumen ejecutivo | principales hechos de importancia y Cuadro 1 (otros indicadores) | los sectores de la región con datos | se arma solo en la página con los datos de cada sector | **en el API** |
 | Pesca | producción pesquera y VBP · Anexo 2 | DIREPRO Loreto, San Martín y Ucayali | **archivo mensual**: el Excel de cada DIREPRO se sube en la página (o el LONG de los notebooks de `PESCA/`) | **en el API** |
 | Empleo | trabajadores asalariados privados formales, por sector · Anexo | MTPE (PLAME y T-Registro) | scraper de `EMPLEO/` en GitHub Actions (o su Excel subido en la página) | **en el API**, con cuadro, gráfico y anexo |
 | Exportaciones | por grupo de productos · Anexo | SUNAT | **archivo mensual** (base de SUNAT → ESTAD) | **en el API** |
@@ -32,9 +31,8 @@ scraper (o carga de una plantilla) → base de datos → descargas en Excel → 
 
 Agropecuario, manufactura, despachos de cemento y crédito, depósitos y morosidad se quitaron de la página (noviembre
 2026): no se construyeron. El índice de cada región queda en I. Actividad productiva, II. Aspectos laborales,
-III. Sector externo, IV. Ejecución del presupuesto y V. Anexos. El **Resumen ejecutivo** arma, para el mes elegido,
-los principales hechos de importancia (texto para copiar) y el Cuadro 1 con la variación % del mes y del acumulado de
-cada sector con datos (pesca, empleo, exportaciones, importaciones, gasto corriente e inversión).
+III. Sector externo, IV. Ejecución del presupuesto y V. Anexos. El Resumen ejecutivo (hechos de importancia y
+Cuadro 1) se quitó de la página en diciembre de 2026.
 
 **Arquitectura:** Render sirve la página y las descargas; Neon guarda los datos; los scrapers (MEF, SBS)
 corren en **GitHub Actions** y escriben directo en Neon; los archivos mensuales se suben en la página.
