@@ -1,5 +1,5 @@
 import pandas as pd, sys
-from openpyxl.styles import Font, PatternFill, Alignment
+from openpyxl.styles import Font, PatternFill
 OUT=sys.argv[1]
 d=pd.read_csv(f"{OUT}/diccionario_partidas.csv",dtype=str).fillna("")
 c=pd.read_csv(f"{OUT}/correlaciones_sunat.csv",dtype=str).fillna("")

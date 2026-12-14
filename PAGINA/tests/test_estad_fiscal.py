@@ -1,7 +1,6 @@
 """ESTAD de Ejecución del presupuesto: las hojas de gasto e inversión del ESTAD armadas con las bases del MEF, fila por
 fila según su etiqueta (cada región las ordena y nombra a su manera)."""
 import io
-import os
 from datetime import datetime
 
 import pandas as pd

@@ -1,6 +1,5 @@
 """Asistente por sectores: responde con los cuadros del sector que nombra la pregunta o del de la página abierta."""
 from tests import test_empleo, test_exportaciones, test_manufactura, test_pesca_cuadros
-from tests.test_pesca import cliente  # noqa: F401
 
 
 def _cargar(c):
@@ -20,7 +19,7 @@ def _texto(j):
     return " ".join("".join(x["t"] for x in p) for p in j["respuesta"]["parrafos"])
 
 
-def test_cada_sector_responde_con_su_cuadro(cliente):  # noqa: F811
+def test_cada_sector_responde_con_su_cuadro(cliente):
     _cargar(cliente)
     # el sector de la pregunta manda sobre el de la página
     j = _preguntar(cliente, "exportaciones de petroleo", "pesca")
@@ -35,7 +34,7 @@ def test_cada_sector_responde_con_su_cuadro(cliente):  # noqa: F811
     assert _preguntar(cliente, "inversion de loreto", "pesca").get("aviso", "").startswith("Todavía no hay datos del MEF")
 
 
-def test_mes_variaciones_y_errores(cliente):  # noqa: F811
+def test_mes_variaciones_y_errores(cliente):
     _cargar(cliente)
     j = _preguntar(cliente, "boquichco en febrero", "pesca")
     assert j["correcciones"] == [{"escrito": "boquichco", "entendido": "boquichico"}]
@@ -61,14 +60,14 @@ def test_invitado_solo_lo_compartido():
     assert not compartir.depto_ok({"lor": ["pesca"]}, "pesca", "25")
 
 
-def test_ultimos_meses(cliente):  # noqa: F811
+def test_ultimos_meses(cliente):
     _cargar(cliente)
     t = _texto(_preguntar(cliente, "manufactura ultimos 2 meses"))
     assert "en promedio, índice 83.0" in t and "No encontré" not in t          # un índice se promedia, no se suma
     assert "Solo hay datos de 1 de los últimos tres meses" in _texto(_preguntar(cliente, "empleo ultimos 3 meses"))
 
 
-def test_frases_libres(cliente):  # noqa: F811
+def test_frases_libres(cliente):
     _cargar(cliente)
     j = _preguntar(cliente, "como le fue a la pesca el mes pasado")
     assert j["respuesta"]["entendido"]["periodo"] == "Febrero 2026" and "No encontré" not in _texto(j)
@@ -80,7 +79,7 @@ def test_frases_libres(cliente):  # noqa: F811
     assert _preguntar(cliente, "cuanto se exportó de madera")["respuesta"]["entendido"]["detalle"] == "Maderas y sus manufacturas"
 
 
-def test_preguntas_reales_de_exportaciones(cliente):  # noqa: F811
+def test_preguntas_reales_de_exportaciones(cliente):
     """Frases completas como las escriben los usuarios (la primera, tal cual llegó: «Cuán», sin tilde en «ultimo»)."""
     _cargar(cliente)
     # el producto más exportado: la fila de detalle más grande, no «Productos tradicionales»
@@ -109,7 +108,7 @@ def test_preguntas_reales_de_exportaciones(cliente):  # noqa: F811
         assert "No encontré" not in _texto(_preguntar(cliente, q, "expo")), q
 
 
-def test_lo_que_mas_pesa_en_otros_sectores(cliente):  # noqa: F811
+def test_lo_que_mas_pesa_en_otros_sectores(cliente):
     _cargar(cliente)
     t = _texto(_preguntar(cliente, "cual es la especie mas pescada", "pesca"))
     assert t.startswith("La especie más desembarcada de Loreto") and "Estado" not in t
@@ -139,7 +138,7 @@ def _estaduca():
     return buf.getvalue()
 
 
-def test_que_region_y_que_mes(cliente):  # noqa: F811
+def test_que_region_y_que_mes(cliente):
     """Solo si se pregunta: «¿qué región exporta más?» compara las regiones; «¿en qué mes…?», los meses."""
     _cargar(cliente)
     r = cliente.post("/v1/cargas", files=[("archivos", ("ESTADUCA.xlsx", _estaduca(), "application/octet-stream"))])

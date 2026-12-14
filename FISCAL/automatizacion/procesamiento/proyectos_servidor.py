@@ -65,7 +65,7 @@ def celdas(mes, raiz):
 
 def filas(g):
     """El `plan` del notebook -> filas de la base inv-proyectos (una por proyecto; una sin proyecto si no hubo)."""
-    u, u_ant, etq = g["u"], g["u_ant"], g["etq_mes"]
+    u, etq = g["u"], g["etq_mes"]
     salida = []
     for p in g["plan"]:
         nivel = p["nivel"]["codigo"]

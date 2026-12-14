@@ -3,10 +3,9 @@ import pytest
 import io
 from datetime import datetime
 
-import pandas as pd
 from openpyxl import Workbook, load_workbook
 
-from tests.test_pesca import cliente, datos, subir  # noqa: F401  (la misma base temporal)
+from tests.test_pesca import datos, subir
 
 FILAS_LOR = ["TOTAL EXPORTACIONES", None, "PRODUCTOS TRADICIONALES", "Petróleo crudo y derivados", "PRODUCTOS NO TRADICIONALES",
              "Forestales", "Madera aserrada", "Otros acabados", "Pesqueros", "Peces ornamentales", "Agropecuarios", "Cacao en grano",

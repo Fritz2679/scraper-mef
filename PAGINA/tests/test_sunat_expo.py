@@ -9,7 +9,7 @@ from openpyxl import Workbook, load_workbook
 
 from app.exportaciones import sunat_expo
 from tests.test_exportaciones import estadlo
-from tests.test_pesca import cliente, datos, subir  # noqa: F401
+from tests.test_pesca import datos, subir
 
 CAB = ["aduana", "ubigeo", "ruc11", "ano_mes", "fecembar", "pais", "nandi07", "partorig", "dcom", "fob", "kilos", "qunifis",
        "tunifis", "ruc", "secx_3", "producto", "ubigeo_dep"]

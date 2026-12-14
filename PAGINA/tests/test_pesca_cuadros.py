@@ -4,7 +4,6 @@ import io
 import pandas as pd
 from openpyxl import load_workbook
 
-from tests.test_pesca import cliente  # noqa: F401
 from app.pesca.pesca import LOR_COLUMNAS, SMN_COLUMNAS, UCA_COLUMNAS
 
 MESES = [(2025, m) for m in range(1, 13)] + [(2026, m) for m in range(1, 4)]
@@ -49,7 +48,7 @@ def uca():
     return long("UCA_PESCA", UCA_COLUMNAS, f)
 
 
-def test_cuadros_de_las_tres_regiones(cliente):  # noqa: F811
+def test_cuadros_de_las_tres_regiones(cliente):
     r = cliente.post("/v1/cargas", files=[("archivos", (n, b, "application/octet-stream")) for n, b in
                                           (("LOR_PESCA_LONG.xlsx", lor()), ("SMN_PESCA_LONG.xlsx", smn()), ("UCA_PESCA_LONG.xlsx", uca()))])
     assert r.status_code == 200, r.text
@@ -79,7 +78,7 @@ def test_cuadros_de_las_tres_regiones(cliente):  # noqa: F811
     assert cliente.get("/v1/cuadros/pesca?departamento=16&comparar=2026").status_code == 422
 
 
-def test_ucayali_formato_de_la_sucursal(cliente):  # noqa: F811
+def test_ucayali_formato_de_la_sucursal(cliente):
     """«UCAYALI: PRODUCCIÓN PESQUERA» de junio 2026 (la imagen que mandó el usuario, con cifras redondeadas) y Cuadro Nº 07."""
     fresco = {"Bagre": (14, 90), "Ractacara": (0, 186), "Boquichico": (19, 2), "Palometa": (3, 48), "Chiu Chiu": (0, 0),
               "Sardina": (12, 30), "Doncella": (8, 139)}                            # Doncella va a «Otras especies»
