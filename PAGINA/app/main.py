@@ -24,12 +24,11 @@ from sqlalchemy.exc import OperationalError
 from sqlalchemy.exc import TimeoutError as PoolLleno
 from starlette.background import BackgroundTask
 
-from . import almacen, archivos, asistente, bcrp_excel, carga, compartir, db
+from . import archivos, asistente, bcrp_excel, carga, compartir, db
 from .drae import drae
 from .empleo import empleo
 from .exportaciones import expo_cuadros, sunat_expo, sunat_impo
 from .fiscal import consulta, controles, ejecucion, estad_fiscal, ipc, mef
-from .hidrocarburos import hidrocarburos
 from .hidrologia import hidrologia
 from .manufactura import manufactura
 from .pesca import pesca_cuadros
@@ -97,7 +96,7 @@ class TrabajosPesados:
     sobran esperan su turno hasta ESPERA_S segundos; después reciben un 503 legible («el servidor está ocupado»)."""
     MAX_PESADOS, ESPERA_S = 2, 90
     _RUTAS = ("/v1/descargas", "/v1/cargas", "/v1/ejecucion/estad", "/v1/exportaciones/sunat/", "/v1/importaciones/base/", "/v1/hidrologia/reporte", "/v1/hidrologia/paquete",
-              "/v1/hidrologia/descargar", "/v1/bcrp/excel", "/v1/hidrocarburos/archivos/descargar")
+              "/v1/hidrologia/descargar", "/v1/bcrp/excel")
     _FORMATOS = re.compile(rb"(?:^|&)formato=(?:xlsx|csv|long|pptx|zip)(?:&|$)")
 
     _sem = (None, None)                                 # (bucle de eventos, semáforo): se crea con el primer trabajo pesado
@@ -449,70 +448,6 @@ def drae_ocultar(departamento: str = Query(..., pattern="^(16|22|25)$"), orden: 
     return {"ok": True, "oculto": oculto}
 
 
-@app.get("/v1/hidrocarburos/almacen", dependencies=[Depends(acceso)])
-def hidro_almacen():
-    """Lo que el flujo de hidrocarburos guarda en la página (archivos y MB de DATA y CONTROL), la última carga en las bases
-    y las últimas corridas del flujo en GitHub."""
-    salida = {"resumen": almacen.resumen(), "ultima": almacen.ultima(), "configurado": mef.configurado(), "corridas": []}
-    if mef.configurado():
-        try:
-            salida["corridas"] = mef.corridas(nombre="hidrocarburos")
-        except (mef.ErrorGitHub, OSError) as e:
-            salida["error"] = str(e)
-    return salida
-
-
-@app.post("/v1/hidrocarburos/cargar", dependencies=[Depends(acceso)])
-def hidro_cargar(todo: bool = False, origen: str = Query("botón de la página", max_length=60)):
-    """Vuelve a cargar en las bases los CSV nuevos o modificados del almacén (todos, con todo=true) y el mapa."""
-    try:
-        return almacen.sincronizar(origen=origen, todo=todo)
-    except almacen.SincronizacionEnCurso as e:
-        raise HTTPException(409, str(e))
-
-
-@app.post("/v1/hidrocarburos/actualizar", dependencies=[Depends(acceso)])
-def hidro_actualizar(modo: str = Query("diario", pattern="^(diario|mensual)$")):
-    """Lanza en GitHub Actions el flujo de hidrocarburos (PERUPETRO; mensual: también el canon municipal del MEF)."""
-    if not mef.configurado():
-        raise HTTPException(503, "Falta el token de GitHub (variable GITHUB_ACCIONES_TOKEN en Render).")
-    try:
-        mef.lanzar(nombre="hidrocarburos", inputs={"modo": modo})
-    except (mef.ErrorGitHub, OSError) as e:
-        raise HTTPException(502, str(e))
-    return {"lanzado": True, "modo": modo}
-
-
-@app.get("/v1/hidrocarburos/archivos", dependencies=[Depends(acceso)])
-def hidro_archivos():
-    """Carpetas y archivos del almacén de hidrocarburos (sin el contenido)."""
-    return {"archivos": almacen.arbol(), "raices": almacen.RAICES}
-
-
-@app.get("/v1/hidrocarburos/archivos/descargar", dependencies=[Depends(acceso)])
-def hidro_archivo(id: str = Query(..., max_length=80), formato: str = Query("original", pattern="^(original|xlsx)$")):
-    """Un archivo del almacén tal cual, o un CSV convertido a Excel (formato=xlsx). Los CSV están en UTF-8, pero algunos
-    visores (Google Sheets en el celular, Excel con doble clic) los leen como Latin-1 y muestran «AÃ‘O»: el Excel no tiene
-    ese problema."""
-    try:
-        nombre, contenido = almacen.descargar(id)
-    except FileNotFoundError:
-        raise HTTPException(404, "No hay ese archivo en el almacén.")
-    if nombre.lower().endswith(".csv") and formato == "xlsx":
-        try:
-            df = pd.read_csv(io.BytesIO(contenido), sep=None, engine="python", encoding="utf-8-sig")
-        except Exception as e:
-            raise HTTPException(422, f"No se pudo leer {nombre} como tabla: {e}")
-        if len(df) > 1_000_000:
-            raise HTTPException(422, f"{nombre} tiene {len(df):,} filas: pasa del límite de Excel. Bájalo en CSV.")
-        buf = io.BytesIO()
-        df.to_excel(buf, index=False, sheet_name=re.sub(r"[\\/*?:\[\]]", "", nombre[:-4])[:31] or "Hoja1")
-        return Response(buf.getvalue(), media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-                        headers=_adjunto(nombre[:-4] + ".xlsx"))
-    tipo = "text/csv; charset=utf-8" if nombre.lower().endswith(".csv") else "application/octet-stream"
-    return Response(contenido, media_type=tipo, headers=_adjunto(nombre))
-
-
 # ── Hidrología: nivel y caudal de los ríos (SENAMHI) ──
 @app.get("/v1/hidrologia", dependencies=[Depends(acceso)])
 def hidrologia_estado():
@@ -685,7 +620,7 @@ ARCHIVOS_MEF = {"dev-municipalidad": "inv-dev-municipalidad", "pim-funcion": "in
 
 @app.post("/v1/corridas/cancelar", dependencies=[Depends(acceso)])
 def corridas_cancelar(id: int = Query(..., ge=1)):
-    """Cancela una corrida en curso de un scraper de la página (MEF, 3 archivos, empleo, hidrocarburos, …) en GitHub Actions.
+    """Cancela una corrida en curso de un scraper de la página (MEF, 3 archivos, empleo, …) en GitHub Actions.
     La carga en la base se hace al final de cada corrida: lo cancelado no deja nada a medias."""
     if not mef.configurado():
         raise HTTPException(503, "Falta GITHUB_ACCIONES_TOKEN en Render para hablar con GitHub.")
@@ -1100,7 +1035,6 @@ def _consulta_fiscal(inv, q, departamento, sector):
 
 MESES_NOMBRE = ejecucion.MESES
 _CUADRO_SECTOR = {"pesca": lambda d, per, comp: cuadro_pesca(d, per, comp, "json"),
-                  "hidro": lambda d, per, comp: cuadro_hidrocarburos(d, per, "json"),
                   "manu": lambda d, per, comp: cuadro_manufactura(d, per, "json"),
                   "empleo": lambda d, per, comp: cuadro_empleo(d, per, "json"),
                   "expo": lambda d, per, comp: cuadro_exportaciones(d, per, "expo", "json"),
@@ -1556,118 +1490,6 @@ def ipc_actualizar():
         return {"mensaje": ipc.actualizar_bcrp(), **ipc.estado()}
     except Exception as e:
         raise HTTPException(502, f"No se pudo traer el IPC del BCRP: {e}. Sube el Excel del IPC del INEI (n01_indice-precios_al_consumidor-lm_….xlsx) en «Actualizar».")
-
-
-@app.get("/v1/hidrocarburos/mapa", dependencies=[Depends(acceso)])
-def mapa_hidrocarburos(descargar: bool = False):
-    """El mapa de lotes de PERUPETRO (DATA/MAPA/PP_mapa_lotes_plus.html, del flujo de hidrocarburos), tal como lo arma su
-    notebook; se toma de Drive en cada sincronización."""
-    doc = db.documento("mapa-hidrocarburos")
-    if doc is None:
-        return HTMLResponse("<p style='font-family:sans-serif;color:#5A5A9E;padding:24px'>Todavía no se cargó el mapa: "
-                            "sincroniza Drive (el flujo de hidrocarburos lo deja en DATA/MAPA).</p>", status_code=404)
-    extra = _adjunto("Mapa de Hidrocarburos - Perú.html") if descargar else {}
-    html = doc[0]
-    if not descargar:                                   # el archivo descargado queda tal como lo arma el notebook
-        html = html.replace("</body>", _MAPA_CELULAR + "</body>", 1) if "</body>" in html else html + _MAPA_CELULAR
-    return HTMLResponse(html, headers={**extra, "X-Mapa-Modificado": doc[1] or ""})
-
-
-# El mapa lo arma PP_Mapa_Lotes_Plus.ipynb con el selector de capas siempre abierto: en el celular tapa casi todo el mapa.
-# Al mostrarlo en la página se le agrega esto: en pantallas angostas el selector empieza cerrado (botón de capas arriba a
-# la izquierda, que lo abre y lo cierra; tocar el mapa lo cierra), con letra y casillas más chicas y alto limitado, y los
-# botones de abajo se achican para no tapar los lotes. En la computadora no cambia nada.
-_MAPA_CELULAR = """<style id="mapa-celular">
-@media (max-width: 700px) {
-  .leaflet-control-layers-expanded { max-height: 62vh; max-width: min(78vw, 300px); overflow: auto; font-size: 12px; padding: 6px 8px 6px 6px; }
-  .leaflet-control-layers-expanded label { margin: 1px 0; }
-  .leaflet-control-layers-expanded input { transform: scale(.85); margin: 0 3px 0 0; }
-  .leaflet-control-layers-expanded button { font-size: 12px !important; padding: 5px 8px !important; }
-  .leaflet-control-layers-toggle { width: 40px !important; height: 40px !important; }
-  .leaflet-bottom .leaflet-control, .leaflet-bottom button { font-size: 12px !important; }
-  .leaflet-bottom button { padding: 5px 9px !important; }
-  .leaflet-control-scale { display: none; }
-}
-</style>
-<script id="mapa-celular-js">(function () {
-  if (!window.matchMedia || !matchMedia("(max-width: 700px)").matches) return;
-  var intentos = 0;
-  (function esperar() {
-    var c = document.querySelector(".leaflet-control-layers");
-    if (!c) { if (intentos++ < 60) setTimeout(esperar, 250); return; }
-    c.classList.remove("leaflet-control-layers-expanded");
-    var b = c.querySelector(".leaflet-control-layers-toggle");
-    if (b) {
-      b.setAttribute("title", "Capas y productos"); b.setAttribute("role", "button"); b.setAttribute("aria-label", "Capas y productos");
-      // Leaflet abre el selector al recibir el foco, que llega entre el toque y el clic: se decide con el estado de antes
-      var estaba = false;
-      b.addEventListener("pointerdown", function () { estaba = c.classList.contains("leaflet-control-layers-expanded"); });
-      b.addEventListener("click", function (e) { e.preventDefault(); e.stopPropagation(); c.classList.toggle("leaflet-control-layers-expanded", !estaba); if (estaba) b.blur(); });
-    }
-    c.addEventListener("click", function (e) { e.stopPropagation(); });
-    var mapa = document.querySelector(".leaflet-container");
-    if (mapa) mapa.addEventListener("click", function () { c.classList.remove("leaflet-control-layers-expanded"); });
-  })();
-})();</script>"""
-
-
-@app.get("/v1/cuadros/hidrocarburos", dependencies=[Depends(acceso)])
-def cuadro_hidrocarburos(departamento: str = Query(..., pattern=r"^\d{2}$"), periodo: str = "",
-                         formato: str = Query("json", pattern="^(json|xlsx)$")):
-    """Producción por producto y lote (mes y acumulado contra el año anterior), promedio diario, anexo por lote y canon
-    de un departamento (periodo AAAA-MM; vacío = último mes con producción)."""
-    if departamento not in DEPARTAMENTOS:
-        raise HTTPException(422, f"departamento no válido: {departamento}.")
-    if periodo and not _RE_PERIODO.match(periodo):
-        raise HTTPException(422, f"Periodo no válido: {periodo!r} (formato AAAA-MM).")
-    prod = db.leer("hidro-produccion", [departamento], [], "1990-01", "2100-12")
-    canon = db.leer("hidro-canon", [departamento], [], "1990-01", "2100-12")
-    try:
-        c = hidrocarburos.cuadros(prod, canon, periodo or None)
-    except ValueError as e:
-        raise HTTPException(422, str(e))
-    region = DEPARTAMENTOS[departamento].title().replace(" De ", " de ")
-    if c is None:
-        return {"region": region, "cuadros": None}
-    if formato == "xlsx":
-        return Response(hidrocarburos.excel(region, c), media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-                        headers=_adjunto(f"Hidrocarburos {region} {c['periodo']}.xlsx"))
-    return {"region": region, "cuadros": c}
-
-
-@app.get("/v1/cuadros/hidrocarburos/empresas", dependencies=[Depends(acceso)])
-def hidrocarburos_empresas(departamento: str = Query(..., pattern=r"^(\d{2}|todos)$"),
-                           producto: str = Query("PETROLEO", pattern="^(PETROLEO|LIQUIDOS|GAS NATURAL)$"),
-                           formato: str = Query("json", pattern="^(json|xlsx)$")):
-    """Producción anual por empresa operadora de un departamento o de todo el Perú (`departamento=todos`), para el
-    gráfico de barras apiladas del sector hidrocarburos."""
-    if departamento != "todos" and departamento not in DEPARTAMENTOS:
-        raise HTTPException(422, f"departamento no válido: {departamento}.")
-    deptos = list(DEPARTAMENTOS) if departamento == "todos" else [departamento]
-    prod = db.leer("hidro-produccion", deptos, [], "1990-01", "2100-12")
-    e = hidrocarburos.empresas(prod, producto)
-    region = "Perú" if departamento == "todos" else DEPARTAMENTOS[departamento].title().replace(" De ", " de ")
-    if e is not None and formato == "xlsx":
-        return Response(hidrocarburos.excel_empresas(region, e), media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-                        headers=_adjunto(f"Hidrocarburos por empresa {region}.xlsx"))
-    return {"region": region, "empresas": e}
-
-
-@app.get("/v1/cuadros/hidrocarburos/exportaciones", dependencies=[Depends(acceso)])
-def hidrocarburos_exportaciones(departamento: str = Query(..., pattern=r"^\d{2}$"), sin_lote: bool = False,
-                                lote: str = Query("", max_length=20), formato: str = Query("json", pattern="^(json|xlsx)$")):
-    """Exportaciones de petróleo crudo por empresa y el lote que operaba cada una (cruce con la producción de PERUPETRO).
-    sin_lote=true incluye a Petroperú y Perupetro, que exportan crudo sin operar lotes con producción."""
-    if departamento not in DEPARTAMENTOS:
-        raise HTTPException(422, f"departamento no válido: {departamento}.")
-    expo = db.leer("hidro-expo-empresa", [departamento], [], "1990-01", "2100-12")
-    prod = db.leer("hidro-produccion", [departamento], [], "1990-01", "2100-12")
-    e = hidrocarburos.exportaciones_crudo(expo, prod, sin_lote, lote or None)
-    region = DEPARTAMENTOS[departamento].title().replace(" De ", " de ")
-    if e is not None and formato == "xlsx":
-        return Response(hidrocarburos.excel_exportaciones(region, e), media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-                        headers=_adjunto(f"Exportaciones de crudo por empresa {region}.xlsx"))
-    return {"region": region, "exportaciones": e}
 
 
 @app.get("/v1/cuadros/manufactura", dependencies=[Depends(acceso)])

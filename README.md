@@ -11,7 +11,6 @@ scraper-mef/
 │   │   ├── exportaciones/          exportaciones e importaciones (SUNAT, Infotrade)
 │   │   ├── empleo/                 empleo formal (MTPE)
 │   │   ├── hidrologia/             ríos (SENAMHI) y reporte de situación hídrica
-│   │   ├── hidrocarburos/          producción, canon y exportaciones de crudo (PERUPETRO)
 │   │   ├── manufactura/            índice de volumen físico manufacturero
 │   │   ├── drae/                   gráficos de las SERIES de cada departamento
 │   │   └── static/                 lo que descarga el navegador (HTML, CSS y JavaScript)
@@ -23,7 +22,6 @@ scraper-mef/
 ├── EXPORT/                 notebooks de exportaciones, arancel y padrón RUC
 ├── EMPLEO/                 scraper del empleo formal (MTPE)
 ├── HIDROLOGIA/             notebook del SENAMHI y herramienta de Power BI
-├── HIDROCARBUROS/          Proyecto Petróleo: notebooks, fuentes, análisis y Power BI
 │
 ├── .github/workflows/      tareas programadas y manuales de GitHub Actions
 └── render.yaml             configuración del servicio en Render (carpeta PAGINA)

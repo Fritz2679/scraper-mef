@@ -137,7 +137,6 @@ tr.grupo td { background: var(--panel); padding-top: 14px; border-bottom: 1px so
 .barras .eje { stroke: var(--hair); }
 .barras .pos { fill: var(--s1); } .barras .neg { fill: var(--s3); }
 .barras .parcial { fill: var(--navy); opacity: .45; }
-iframe.mapa { width: 100%; height: 75vh; min-height: 480px; border: 1px solid var(--hair); border-radius: var(--r-s); background: var(--panel); }
 .barras .val { fill: var(--ink); font-size: 10px; }
 .barras .val { paint-order: stroke; stroke: var(--paper); stroke-width: 3px; stroke-linejoin: round; }
 .barras .val-b { fill: var(--mid); font-size: 9.5px; }
@@ -360,7 +359,6 @@ tr.nueva-region td { border-top: 2px solid var(--hair); }
 .glosario dt { font-weight: 600; color: var(--navy); }
 .glosario dd { margin: 2px 0 0; font-size: 13px; color: var(--mid); line-height: 1.5; }
 
-@media (max-width: 700px) { iframe.mapa { height: 82vh; min-height: 420px; } .mapa-caja > .fila p { font-size: 13px; } }
 
 /* ── Hidrología (SENAMHI) ── */
 .chip.hid-normal { background: var(--teal-soft); color: var(--teal); } .chip.hid-amarillo { background: #FFF1B8; color: #7A5B00; }

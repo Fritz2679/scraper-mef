@@ -9,7 +9,7 @@ from openpyxl import Workbook, load_workbook
 
 from app.fiscal import ipc
 from tests.test_api import _csv, zip_de
-from tests.test_hidrocarburos import cliente  # noqa: F401  (misma base vacía por prueba)
+from tests.test_pesca import cliente  # noqa: F401  (misma base vacía por prueba)
 
 M = 1e5                                   # los montos de abajo × 100 mil soles: 1000 → S/ 100 millones
 CARPETA = {"GobNacional": "Gobierno Nacional", "GobRegional": "Gobierno Regional", "Municipalidad": "Gobierno Municipal"}
