@@ -4,8 +4,6 @@ import io
 import pandas as pd
 
 from app.fiscal import consulta
-from tests.test_ejecucion import datos  # noqa: F401  (Loreto con gasto, inversión, PIM e IPC: 2025-01 a 2026-09)
-from tests.test_pesca import cliente  # noqa: F401
 
 
 def test_entiende_la_pregunta():
@@ -25,7 +23,7 @@ def _texto(r):
     return " ".join(t["t"] for p in r["respuesta"]["parrafos"] for t in p)
 
 
-def test_responde_con_las_cifras_de_los_cuadros(datos):  # noqa: F811
+def test_responde_con_las_cifras_de_los_cuadros(datos):
     c = datos.get("/v1/cuadros/ejecucion?departamento=16&sector=inversion&periodo=2026-06").json()["cuadros"]
     r = datos.get("/v1/fiscal/consulta", params={"q": "inversión de Loreto en junio de 2026", "departamento": "16"}).json()
     tot = c["niveles"][-1]
@@ -34,7 +32,7 @@ def test_responde_con_las_cifras_de_los_cuadros(datos):  # noqa: F811
     assert r["ir"] == {"departamento": "16", "sector": "inversion", "periodo": "2026-06", "comparar": "2025", "nivel": ""}
 
 
-def test_funcion_nivel_y_sin_datos(datos):  # noqa: F811
+def test_funcion_nivel_y_sin_datos(datos):
     r = datos.get("/v1/fiscal/consulta", params={"q": "inversión en educación del gobierno regional"}).json()
     assert r["respuesta"]["entendido"]["detalle"] == "Educación" and r["respuesta"]["entendido"]["nivel"] == "Gobiernos Regionales"
     c = datos.get("/v1/cuadros/ejecucion?departamento=16&sector=inversion&nivel=R").json()["cuadros"]
@@ -70,7 +68,7 @@ def test_errores_de_escritura():
     assert q["correcciones"] == [] and not q["reconocido"]
 
 
-def test_charla_y_preguntas_que_no_se_entienden(datos):  # noqa: F811
+def test_charla_y_preguntas_que_no_se_entienden(datos):
     assert "Hola" in datos.get("/v1/fiscal/consulta", params={"q": "hola"}).json()["mensaje"]
     assert "Con gusto" in datos.get("/v1/fiscal/consulta", params={"q": "gracias!"}).json()["mensaje"]
     r = datos.get("/v1/fiscal/consulta", params={"q": "saldo de la deuda externa"}).json()
@@ -80,7 +78,7 @@ def test_charla_y_preguntas_que_no_se_entienden(datos):  # noqa: F811
     assert {"escrito": "lorto", "entendido": "loreto"} in r["correcciones"]
 
 
-def test_verbos_funciones_y_ultimos_meses(datos):  # noqa: F811
+def test_verbos_funciones_y_ultimos_meses(datos):
     # «invirtió» es inversión aunque la página sea la del gasto; «educación» es una función (solo la inversión la tiene)
     q = consulta.entender("Cuanto invirtió Loreto en educación en los últimos tres meses?", "16", "gasto")
     assert (q["sector"], q["item"], q["ultimos"]) == ("inversion", ["educacion"], 3)
@@ -105,7 +103,7 @@ _PROY = {"region": "Loreto", "periodo": "2026-09", "meses": ["2026-09"], "proyec
     {"nivel": "GOBIERNOS LOCALES", "diferencia": 45e6, "consultado": "Set-26", "nota": "Sin funciones", "funciones": []}]}
 
 
-def test_proyectos_que_explican_la_variacion(datos, monkeypatch):  # noqa: F811
+def test_proyectos_que_explican_la_variacion(datos, monkeypatch):
     from app import main
     monkeypatch.setattr(main, "proyectos", lambda d, p: _PROY)
     txt = lambda j: " ".join("".join(x["t"] for x in p) for p in j["respuesta"]["parrafos"])
@@ -122,7 +120,7 @@ def test_proyectos_que_explican_la_variacion(datos, monkeypatch):  # noqa: F811
     assert "No hay funciones con proyectos consultados" in txt(j)
 
 
-def test_cada_nivel_de_gobierno(datos):  # noqa: F811
+def test_cada_nivel_de_gobierno(datos):
     # «¿Cuánto varió cada nivel de gobierno?»: nacional, regional y local, cada uno con su variación y su peso
     for q in ["Cuanto varió cada nivel de gobierno?", "inversion por nivel de gobierno", "cuanto invirtio cada gobierno"]:
         assert consulta.entender(q, "16", "inversion")["tema"] == "niveles", q
@@ -136,7 +134,7 @@ def test_cada_nivel_de_gobierno(datos):  # noqa: F811
     assert len([p for p in j["respuesta"]["parrafos"] if p[0].get("li") == "ul"]) == 3   # solo el acumulado
 
 
-def test_cada_nivel_en_cada_anio(datos):  # noqa: F811
+def test_cada_nivel_en_cada_anio(datos):
     # la pregunta del usuario: el peso de cada nivel de gobierno, año por año
     q = "Cuanto representa la inversión de cada nivel de gobierno como porcentaje del total de la inversión en cada año?"
     p = consulta.entender(q, "16", "inversion")
@@ -157,7 +155,7 @@ def test_cada_nivel_en_cada_anio(datos):  # noqa: F811
     assert consulta.entender("inversion de los ultimos tres años", "16", "inversion")["ultimos_anios"] == 3
 
 
-def test_que_region_y_que_mes_en_inversion_y_gasto(datos):  # noqa: F811
+def test_que_region_y_que_mes_en_inversion_y_gasto(datos):
     """«¿Qué región invierte más?» compara Loreto y Ucayali (la mitad de los montos, el mismo IPC); «¿en qué mes…?», los meses."""
     from tests.test_api import _csv, zip_de
     from tests.test_ejecucion import scraper

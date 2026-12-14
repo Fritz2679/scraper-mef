@@ -1,14 +1,9 @@
 """Pruebas de pesca con Excel que imitan los crudos de las DIREPRO y los LONG de los notebooks de PESCA/."""
 import io
-import os
 
 import pandas as pd
 import pytest
 from openpyxl import Workbook, load_workbook
-from sqlalchemy import text
-
-from app import db
-from tests.test_api import cliente_http
 
 
 def _libro(hojas):
@@ -77,19 +72,6 @@ def uca_long_historico():
     buf = io.BytesIO()
     pd.DataFrame(filas).to_excel(buf, index=False, sheet_name="UCA_PESCA")
     return buf.getvalue()
-
-
-@pytest.fixture()
-def cliente(tmp_path, monkeypatch):
-    monkeypatch.setenv("DATABASE_URL", os.environ.get("PRUEBA_DATABASE_URL") or f"sqlite:///{tmp_path / 'pesca.db'}")
-    monkeypatch.delenv("APP_CLAVE", raising=False)
-    db.reiniciar_motor()
-    if db.motor().dialect.name == "postgresql":
-        with db.motor().begin() as cx:
-            cx.execute(text("DROP SCHEMA public CASCADE; CREATE SCHEMA public"))
-        db.reiniciar_motor()
-    yield cliente_http()
-    db.reiniciar_motor()
 
 
 def subir(c, **archivos):

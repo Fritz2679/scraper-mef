@@ -4,7 +4,7 @@ import io
 from openpyxl import Workbook, load_workbook
 
 from tests.test_exportaciones import estadlo
-from tests.test_pesca import cliente, datos, subir  # noqa: F401
+from tests.test_pesca import datos, subir
 
 CAB = ["aduana", "ruc", "partida", "fob", "flete", "seguro", "kilos", "pais_adqui", "cuode", "periodo", "cuod1", "daduana"]
 

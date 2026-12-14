@@ -4,7 +4,7 @@ genéricas, por nivel de gobierno, función y genérica. Para estudios (p. ej. �
 Usa la navegación del notebook (BLOQUE 3 de Fiscal_Scraper.ipynb) y no toca la base de datos: deja un CSV en
 $FISCAL_TRABAJO y lo imprime comprimido en el registro (entre marcas CSV-GZ-B64) para poder recuperarlo sin artefactos.
 """
-import argparse, base64, gzip, io, json, os, random, re, sys, threading, time, unicodedata
+import argparse, base64, gzip, json, os, random, re, sys, threading, time, unicodedata
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 

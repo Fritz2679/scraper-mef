@@ -39,14 +39,13 @@ def items_descripcion(celda):
 def extraer(path):
     texto = open(path, encoding="utf-8").read().splitlines()
     out, sin_desc = {}, []
-    cap, titulo_partida, pila = None, "", {}
+    titulo_partida, pila = "", {}
     for linea in texto:
         if not linea.startswith("|"):
             continue
         c = celdas(linea)
         if len(c) < 2:
             continue
-        cod_cel = limpiar(c[0].replace("<br>", " <br> "))
         codigos = [limpiar(x) for x in c[0].split("<br>") if limpiar(x)]
         desc_cel = c[1]
         # encabezado de partida (4 dígitos) o partida sin subdivisiones en negrita
