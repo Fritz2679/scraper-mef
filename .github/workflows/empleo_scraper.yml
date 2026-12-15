@@ -20,7 +20,7 @@ on:
         type: boolean
         default: false
       desde:
-        description: "Primer año a guardar (vacío = 2025; 2016 = todos los años del tablero)"
+        description: "Desde qué año (AAAA) o mes (AAAA-MM) guardar (vacío = 2025; 2016 = todo el tablero)"
         type: string
         default: ""
 

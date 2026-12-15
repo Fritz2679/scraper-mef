@@ -4,6 +4,7 @@
     python EMPLEO/automatizacion/empleo_servidor.py --regiones LOR,SMN,UCA  # Loreto, San Martín y Ucayali
     python EMPLEO/automatizacion/empleo_servidor.py --regiones "La Libertad,Piura"  # solo esas (las demás no se tocan)
     python EMPLEO/automatizacion/empleo_servidor.py --desde 2016            # todos los años del tablero
+    python EMPLEO/automatizacion/empleo_servidor.py --desde 2023-07         # desde julio de 2023
 
 El notebook trae el total de trabajadores de cada región (sin sectores) desde 2025 hasta el último mes publicado.
 
@@ -82,12 +83,27 @@ def celdas(seleccion, desde=None, sectores=False):
             if sectores and re.match(r"^ACTIVIDADES\s*=", linea):
                 linea = f"ACTIVIDADES = {SECTORES!r}"
             if desde and re.match(r"^DESDE_ANIO\s*=", linea):
-                linea = f"DESDE_ANIO = {int(desde)}"
+                linea = f"DESDE_ANIO = {int(str(desde)[:4])}"
             lineas.append(linea)
         salida.append("\n".join(lineas))
     if not pregunta:
         raise RuntimeError("El notebook ya no pregunta las regiones con «entrada = input(…)»: revisa empleo_servidor.py")
     return salida
+
+
+def periodo_desde(texto):
+    """«2016» o «2023-07» (de 2016-01 en adelante, que es lo que trae el tablero). Error legible si no."""
+    t = str(texto).strip()
+    m = re.fullmatch(r"(20\d\d)(?:-(0[1-9]|1[0-2]))?", t)
+    if not m or t[:4] < "2016":
+        raise argparse.ArgumentTypeError(f"«{texto}» no es un año (AAAA) ni un mes (AAAA-MM) desde 2016")
+    return t
+
+
+def recortar(df, desde):
+    """Quita las filas anteriores a «AAAA-MM»."""
+    a, m = int(desde[:4]), int(desde[5:7])
+    return df[(df["AÑO"] > a) | ((df["AÑO"] == a) & (df["MES"] >= m))].reset_index(drop=True)
 
 
 class Avance:
@@ -182,7 +198,8 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--regiones", default="TODAS", help="TODAS, LOR,SMN,UCA o nombres separados por comas («La Libertad,Piura»)")
     ap.add_argument("--sectores", action="store_true", help="por actividad económica (7 sectores); se guarda en la base aparte «empleo-sectores»")
-    ap.add_argument("--desde", type=int, default=None, help="primer año a guardar (por defecto, el DESDE_ANIO del notebook: 2025)")
+    ap.add_argument("--desde", type=periodo_desde, default=None,
+                    help="primer año (AAAA) o mes (AAAA-MM) a guardar; por defecto, el DESDE_ANIO del notebook: 2025")
     a = ap.parse_args()
     lineas = [f"## Scraper de empleo (MTPE) · {a.regiones} · {datetime.now():%d/%m/%Y %H:%M}", ""]
     t0, ok = time.time(), True
@@ -192,6 +209,9 @@ def main():
             ruta = ruta.rename(ruta.with_name(ruta.name.replace("_empleo.xlsx", "_empleo_sectores.xlsx")))
         import pandas as pd
         df = pd.read_excel(ruta)
+        if a.desde and len(a.desde) == 7:               # el notebook filtra por año; los meses anteriores se quitan aquí
+            df = recortar(df, a.desde)
+            df.to_excel(ruta, index=False)
         ultimo = df.assign(P=df["AÑO"] * 100 + df["MES"]).groupby("REGIÓN")["P"].max()
         lineas.append(f"**Raspado: ✅** {len(df):,} filas en {(time.time() - t0) / 60:.1f} min ({ruta.name}).")
         lineas += ["", "| Región | Actividades | Meses | Desde | Último mes |", "|---|---|---|---|---|"]

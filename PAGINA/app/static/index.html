@@ -1572,7 +1572,7 @@
     const mef = cual === "mef";
     return `<div class="caja" id="scr-${cual}"><h3>${mef ? "Scraper del MEF" : "Scraper de empleo (MTPE)"}</h3>
       <p>${mef ? "Baja de Consulta Amigable las 7 bases del MEF (detalle municipal y PIM de los 25 departamentos; lo demás, Loreto, San Martín y Ucayali) y las carga aquí. Corre solo el día 2 de cada mes, a las 6:00 a. m."
-        : "Baja del tablero de Power BI del MTPE el total de trabajadores formales de cada región, desde enero 2025 (o 2016) hasta el último mes publicado, y lo carga aquí: las 26 regiones toman alrededor de media hora. Con «Por sectores» baja las 7 actividades a una base aparte («Empleo · por sectores»), sin tocar el total. Corre solo los días 2 y 21 de cada mes, a las 7:30 a. m."} Tarda varios minutos: puedes cerrar la página.</p>
+        : "Baja del tablero de Power BI del MTPE el total de trabajadores formales de cada región, desde el mes que elijas (por defecto enero 2025; el tablero empieza en enero 2016) hasta el último mes publicado, y lo carga aquí: las 26 regiones toman alrededor de media hora. Con «Por sectores» baja las 7 actividades a una base aparte («Empleo · por sectores»), sin tocar el total. Corre solo los días 2 y 21 de cada mes, a las 7:30 a. m."} Tarda varios minutos: puedes cerrar la página.</p>
       <div class="fila">${mef ? `<label class="campo" for="mef-d">Desde<input type="month" id="mef-d"></label><label class="campo" for="mef-h">Hasta<input type="month" id="mef-h"></label>
           <label class="chk"><input type="checkbox" id="mef-prueba"> Prueba rápida (un mes, solo Loreto, no carga)</label>
           <details class="funcion dirigida" style="flex-basis:100%"><summary><b>Corrección dirigida</b> <small>(opcional) · vuelve a bajar solo lo que no cuadra en «Contraste»</small></summary>
@@ -1582,7 +1582,7 @@
               <fieldset><legend>Región</legend>${[["16", "Loreto"], ["22", "San Martín"], ["25", "Ucayali"]].map(([k, t]) => `<label class="chk"><input type="checkbox" name="mef-reg" value="${k}"> ${t}</label>`).join("")}</fieldset></div>
             <p class="nota">Lo que no marques en un grupo va completo (por ejemplo, sin región marcada, las tres). Elige también el periodo arriba: vacío = año en curso.</p></details>`
         : `<label class="campo" for="emp-reg">Regiones<select id="emp-reg"><option value="TODAS">Todas las regiones</option><option value="LOR,SMN,UCA">Loreto · San Martín · Ucayali</option></select></label>
-          <label class="campo" for="emp-desde">Desde<select id="emp-desde"><option value="">2025</option><option value="2016">2016 (todo)</option></select></label>
+          <label class="campo" for="emp-desde">Desde (mes)<input type="month" id="emp-desde" min="2016-01" value="2025-01" title="Primer mes a bajar: desde enero 2016 (todo el tablero) hasta el último publicado"></label>
           <label class="chk"><input type="checkbox" id="emp-sect"> Por sectores (base aparte, unas 3 horas)</label>`}
         <button class="btn" type="button" id="${cual}-lanzar">${mef ? "Actualizar desde el MEF" : "Actualizar empleo"}</button></div>
       <p class="nota">${mef ? "Vacío = año en curso hasta el último mes cerrado, en dos tramos seguidos (enero-junio y julio en adelante). Con 25 departamentos toma unos 30 minutos por mes: con periodo elegido, hasta unos 10 meses por corrida." : ""}</p>

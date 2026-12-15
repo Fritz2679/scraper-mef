@@ -718,8 +718,11 @@ def empleo_estado():
 
 @app.post("/v1/empleo/actualizar", dependencies=[Depends(acceso)])
 def empleo_actualizar(regiones: str = Query("TODAS", pattern=r"^[A-Za-zÁÉÍÓÚáéíóúÑñ ,]{3,300}$"),
-                      desde: str = Query("", pattern=r"^(|20\d\d)$"), sectores: bool = False):
-    """Lanza el scraper de empleo (Power BI del MTPE) en GitHub Actions; al terminar carga los datos en la base."""
+                      desde: str = Query("", pattern=r"^(|20[12]\d(-(0[1-9]|1[0-2]))?)$"), sectores: bool = False):
+    """Lanza el scraper de empleo (Power BI del MTPE) en GitHub Actions; al terminar carga los datos en la base.
+    desde: primer año (AAAA) o mes (AAAA-MM), de enero 2016 en adelante; vacío = 2025."""
+    if desde and desde[:4] < "2016":
+        raise HTTPException(422, "El tablero del MTPE empieza en enero 2016: elige ese mes o uno posterior.")
     if not mef.configurado():
         raise HTTPException(503, "Falta el token de GitHub (variable GITHUB_ACCIONES_TOKEN en Render).")
     try:
