@@ -1,12 +1,10 @@
-"""Lee lo que producen los scrapers (CSV de Fiscal/Scrapeo/output, o PIM_Funcion.xlsx) y los Excel de pesca, y lo convierte a
-las bases del catálogo.
+"""Lee lo que producen los scrapers (CSV de Fiscal/Scrapeo/output, o PIM_Funcion.xlsx) el IVFM, el empleo y las SERIES,
+y lo convierte a las bases del catálogo.
 
 Se reconocen los archivos por su nombre, el mismo que usan Fiscal_Scraper y los scrapers anteriores:
   DEV Funcion.<Nivel> AAAA - Mes MM - ….csv   DEV InvFuente.<Nivel> …   DEV Generica.<Nivel> …   DEV Deuda.<Nivel> …
   DEV Fuente.<Nivel> …   PIM Funcion AAAA - ….csv   PIM Funcion.Municipalidad AAAA - ….csv
 Los CSV de CONTROL del scraper del MEF van a controles.py (contraste con lo publicado); los LOG se ignoran.
-Los Excel de pesca (crudos de las DIREPRO o LONG de los notebooks) se reconocen
-por sus hojas: ver pesca.py.
 """
 import io
 import os
@@ -25,7 +23,6 @@ from .drae import drae
 from .empleo import empleo
 from .fiscal import controles, estad_fiscal, ipc
 from .manufactura import manufactura
-from .pesca import pesca
 from .catalogo import BASES, INTERNAS, NIVEL_DE_CORTO, NIVEL_MEF, NIVEL_PIM
 
 _RE_MES = re.compile(r"(\d{4}) - Mes (\d{2})")
@@ -158,7 +155,7 @@ def leer_archivos(raiz):
     raiz = Path(raiz)
     por_bloque, avisos = {}, []
     huecos = []
-    pim, pim_muni, de_pesca, de_empleo = [], [], [], []
+    pim, pim_muni, de_empleo = [], [], []
     de_manu = []
     for n_archivo, ruta in enumerate(sorted(raiz.rglob("*"))):
         if not ruta.is_file() or ruta.name.startswith(("CONTROL", "LOG", ".")):
@@ -182,14 +179,11 @@ def leer_archivos(raiz):
                 de_manu.append((n_archivo, ruta))
                 continue
             try:
-                es_pesca = pesca.reconocer(ruta)
+                es_empleo = empleo.reconocer(ruta)
             except Exception:                         # no es un Excel legible
                 avisos.append(f"{ruta.name}: no se pudo abrir como Excel; se ignoró.")
                 continue
-            if es_pesca:
-                de_pesca.append((n_archivo, ruta, *es_pesca))
-                continue
-            if empleo.reconocer(ruta):
+            if es_empleo:
                 de_empleo.append((n_archivo, ruta))
                 continue
             hoja = pd.read_excel(ruta, sheet_name=0)
@@ -199,7 +193,7 @@ def leer_archivos(raiz):
                 hoja["_archivo"] = n_archivo
                 pim.append(hoja)
             else:
-                avisos.append(f"{ruta.name}: no es PIM_Funcion.xlsx, un ESTAD ni un Excel de pesca o de empleo; se ignoró.")
+                avisos.append(f"{ruta.name}: no es PIM_Funcion.xlsx, un ESTAD, un IVFM ni un Excel de empleo; se ignoró.")
             continue
         if ruta.suffix.lower() != ".csv":
             continue
@@ -263,10 +257,6 @@ def leer_archivos(raiz):
         if not df.empty:
             bases["manu-ivf"] = df
         avisos += avisos_manu
-    if de_pesca:
-        de_la_pesca, avisos_pesca = pesca.leer(de_pesca, db.leer_todo)
-        bases.update(de_la_pesca)
-        avisos += avisos_pesca
 
     for base_id, df in bases.items():
         faltan = [c for c in BASES[base_id].columnas if c not in df.columns]
@@ -282,8 +272,7 @@ def leer_archivos(raiz):
         # se queda el último archivo leído: así una carga nunca duplica filas
         ultimo = df.groupby(INTERNAS)["_archivo"].transform("max")
         if (df["_archivo"] != ultimo).any():
-            avisos.append(f"{b.nombre}: algunos periodos venían en más de un archivo; " +
-                          ("se usó el crudo (gana al LONG) o, entre crudos, el último." if b.grupo == "pesca" else "se usó el último."))
+            avisos.append(f"{b.nombre}: algunos periodos venían en más de un archivo; se usó el último.")
             bases[base_id] = df[df["_archivo"] == ultimo]
     return {k: v for k, v in bases.items() if v is not None}, avisos
 
@@ -331,7 +320,7 @@ def cargar(origen, archivos, excluir=()):
         resumen["bases"][base_id] = {"filas": filas, "departamentos": sorted(df["_depto"].unique().tolist()),
                                      "periodos": sorted({f"{a}" if m == 0 else f"{a}-{m:02d}" for a, m in zip(df["_anio"], df["_mes"])})}
     if not bases and not avisos_ipc and not n_ctl and not any("gráficos DRAE guardados" in x for x in resumen["avisos"]):
-        resumen["avisos"].append("No se encontró ningún archivo de los scrapers, de pesca ni de empleo en lo que subiste.")
+        resumen["avisos"].append("No se encontró ningún archivo de los scrapers ni de empleo en lo que subiste.")
     db.registrar_carga(origen, resumen)
     return resumen
 

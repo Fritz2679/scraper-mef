@@ -24,7 +24,6 @@ Son notebooks de **Google Colab** que extraen datos de ejecución presupuestal d
 - `FISCAL/`: scrapers del MEF y la página web (índice de la carpeta en `FISCAL/README.md`): `notebooks/`, `automatizacion/`
   (los notebooks en GitHub Actions), `mantenimiento/` (Neon), `docs/` y `api/`.
 - `EMPLEO/`: scraper del empleo formal por región y actividad (Power BI del MTPE), con su `empleo.md`.
-- `PESCA/`: LONG mensual de pesca de Loreto, San Martín y Ucayali desde los Excel de DIREPRO (VBP a precios de 2007), con su `pesca.md`.
 
 | Notebook | Dato | Nivel de gobierno | Regiones | Ruta de consulta |
 |---|---|---|---|---|
