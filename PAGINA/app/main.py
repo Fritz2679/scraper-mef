@@ -1025,11 +1025,21 @@ def _consulta_fiscal(inv, q, departamento, sector):
         serie = []
         for x in meses:
             try:
-                cx = c if x == periodo else ejecucion.cuadros(sec, panel, pim, ipc.serie(), f"{x // 100}-{x % 100:02d}", None, p["nivel"])
+                comp_x = str(comparar - (periodo // 100 - x // 100)) if comparar else None   # el mismo desfase de años
+                cx = c if x == periodo else ejecucion.cuadros(sec, panel, pim, ipc.serie(), f"{x // 100}-{x % 100:02d}", comp_x, p["nivel"])
             except ValueError:
                 continue
             serie.append((cx, consulta.fila_de(p, cx)[0]))
-    r = consulta.responder(p, c, region, v, serie)
+    por_nivel = None
+    if p["tema"] == "niveles" and p["item"] and not p["nivel"]:
+        # «bienes y servicios por nivel de gobierno»: el cuadro de cada nivel, para tomar en cada uno la misma partida
+        por_nivel = {}
+        for k in ejecucion.NIVELES:
+            try:
+                por_nivel[k] = ejecucion.cuadros(sec, panel, pim, ipc.serie(), c["periodo"], str(c["comparar"]), k)
+            except ValueError:
+                continue
+    r = consulta.responder(p, c, region, v, serie, por_nivel)
     return {"respuesta": r, "correcciones": corr, "ir": {"departamento": d, "sector": sec, "periodo": c["periodo"], "comparar": str(c["comparar"]), "nivel": c["nivel"] or ""},
             "sugerencias": consulta.sugerencias(sec)}
 
@@ -1082,6 +1092,11 @@ def consulta_sector(request: Request, q: str = Query("", max_length=300), depart
     sug = asistente.sugerencias(sec, lista0)
     ultimo = int(c0["ultimo"].replace("-", ""))
     consulta.aplicar_tiempo(p, ultimo)
+    if sec == "empleo" and not p["ultimos"] and p["tema"] is None:
+        # el empleo no tiene acumulado: «de enero a marzo», «el primer trimestre» son el promedio de esos meses
+        n = p.get("tramo") or (p["bloque"][1] if p.get("bloque") else None)
+        if n and n > 1:
+            p["ultimos"], p["vista"] = n, None
     c = c0
     if p["mes"] or p["anio"]:
         anio = p["anio"] or (ultimo // 100 if not p["mes"] or p["mes"] <= ultimo % 100 else ultimo // 100 - 1)
@@ -1111,6 +1126,9 @@ def consulta_sector(request: Request, q: str = Query("", max_length=300), depart
                 datos.append((DEPARTAMENTOS[dx].title().replace(" De ", " de "), cx))
         datos.sort(key=lambda x: x[0] != region)
         r = asistente.responder_regiones(p, sec, datos, c.get("dec"))
+        if p["ultimos"]:
+            r["parrafos"].append([{"t": f"Comparo las regiones en {MESES_NOMBRE[int(c['periodo'][5:]) - 1].lower()} de {c['periodo'][:4]}, el último mes del tramo; para los "
+                                        f"últimos meses de una región, pregúntalo sin «qué región»."}])
         return {"respuesta": r, "correcciones": corr, "sugerencias": sug,
                 "ir": {"departamento": d, "sector": sec, "periodo": c["periodo"], "comparar": str(c.get("comparar") or "")}}
     if p["tema"] == "meses":
@@ -1147,7 +1165,7 @@ def consulta_sector(request: Request, q: str = Query("", max_length=300), depart
             if fx and fx.get("mes_a") is not None:
                 serie.append((f"{ejecucion.MESES_CORTOS[x % 100 - 1]} {x // 100}", fx))
     r = asistente.responder(p, sec, c, region, serie)
-    if p["comparar"]:
+    if p["comparar"] and p["comparar"] != c["anio"] - 1:
         r["parrafos"].append([{"t": f"Este cuadro compara siempre con el año anterior ({c['anio'] - 1}), no con {p['comparar']}."}])
     return {"respuesta": r, "correcciones": corr, "sugerencias": sug,
             "ir": {"departamento": d, "sector": sec, "periodo": c["periodo"], "comparar": str(c.get("comparar") or "")}}

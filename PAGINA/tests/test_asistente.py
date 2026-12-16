@@ -115,3 +115,19 @@ def test_que_region_y_que_mes(cliente):
     assert j["respuesta"]["entendido"]["tema"] == "Por mes" and t.startswith("El mes con más empleo formal de Loreto en 2026 (de enero a abril): abril"), t
     # sin preguntar por regiones ni meses, no compara
     assert _preguntar(cliente, "como le fue al empleo", "empleo")["respuesta"]["entendido"]["tema"] is None
+
+
+def test_tramos_de_meses_en_empleo(cliente):
+    """El empleo no se acumula: un tramo de meses es el promedio de esos meses (los datos llegan a abril de 2026)."""
+    r = cliente.post("/v1/cargas", files=[("archivos", ("Empleo_tres.xlsx", _empleo_tres_regiones(), "application/octet-stream"))])
+    assert r.status_code == 200, r.text
+    t = _texto(_preguntar(cliente, "empleo de febrero a abril", "empleo"))
+    assert "en los últimos tres meses (Feb. 2026 a Abr. 2026): en promedio, 53,000 trabajadores" in t
+    t = _texto(_preguntar(cliente, "empleo del primer trimestre", "empleo"))
+    assert "de Ene. 2026 a Mar. 2026 (tres meses): en promedio, 52,000 trabajadores" in t
+    assert "en promedio, 53,500 trabajadores" in _texto(_preguntar(cliente, "empleo entre marzo y abril", "empleo"))
+    # «comparado con 2025» es el año de comparación, no el año que se mira
+    j = _preguntar(cliente, "empleo de abril comparado con 2025", "empleo")
+    assert j["respuesta"]["entendido"]["periodo"] == "Abril 2026" and "compara siempre" not in _texto(j)
+    # «qué región… en los últimos tres meses»: compara el último mes y lo dice
+    assert "Comparo las regiones en abril de 2026" in _texto(_preguntar(cliente, "que region tuvo mas empleo en los ultimos tres meses", "empleo"))

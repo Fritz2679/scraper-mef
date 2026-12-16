@@ -164,7 +164,7 @@ def responder(q, sector, c, region, serie=None):
     elif q["tema"] == "variaciones":
         par += _variaciones(lista, q["vista"], per, region, sector)
     elif serie and len(serie) > 1:
-        par += _ultimos(f, serie, region, dec)
+        par += _ultimos(f, serie, region, dec, c.get("periodo") == c.get("ultimo", c.get("periodo")))
     else:
         par += _parrafos(f, per, region, q["vista"], dec)
         if (cuota := _cuota(f, lista, per, region, q["vista"], dec)):
@@ -190,7 +190,7 @@ def fila_de(q, sector, c):
     return f["nombre"]
 
 
-def _ultimos(f, serie, region, dec):
+def _ultimos(f, serie, region, dec, al_final=True):
     """«Los últimos N meses»: serie = [(etiqueta del mes, fila de ese mes)]. Producción, valores y montos se suman;
     el índice manufacturero y el número de trabajadores se promedian (no se suman)."""
     n = len(serie)
@@ -204,7 +204,9 @@ def _ultimos(f, serie, region, dec):
     suj = f["sujeto"].format(r=region) if "{r}" in f["sujeto"] else f"{f['sujeto']} de {region}"
     cuanto = "" if suma else "en promedio, "
     cola = f", {_var(var)} frente a los mismos meses del año anterior ({_valor(vb, f, dec)})." if vb is not None else " (no hay datos del año anterior para comparar)."
-    return [[{"t": f"{suj} en los últimos {EN_LETRAS.get(n, n)} meses ({serie[0][0]} a {serie[-1][0]}): {cuanto}"}, {"t": _valor(va, f, dec), "b": True},
+    tramo = (f"en los últimos {EN_LETRAS.get(n, n)} meses ({serie[0][0]} a {serie[-1][0]})" if al_final      # al_final: llega al último mes con datos
+             else f"de {serie[0][0]} a {serie[-1][0]} ({EN_LETRAS.get(n, n)} meses)")
+    return [[{"t": f"{suj} {tramo}: {cuanto}"}, {"t": _valor(va, f, dec), "b": True},
              {"t": cola}],
             [{"t": "Mes a mes: " + "; ".join(f"{e} {_valor(x['mes_a'], f, dec)}" for e, x in serie) + "."}]]
 
@@ -480,15 +482,25 @@ def entender(texto, extra=()):
     t, cambios = corregir(texto, extra)
     q = {"mes": None, "anio": None, "comparar": None, "vista": None, "tema": None, "correcciones": cambios, **lexico.tiempo(t)}
     meses = [_MES_PALABRA[w] for w in _palabras(t) if w in _MES_PALABRA]
+    tramo = None
     if meses:
         q["mes"] = meses[-1]
         if len(meses) > 1:
-            q["vista"] = "acumulado"
+            tramo = (meses[-1] - meses[0]) % 12 + 1            # «de febrero a abril»: tres meses
+            if meses[0] == 1:
+                q["vista"] = "acumulado"                        # «de enero a marzo» es el acumulado
+    q["tramo"] = tramo
     anios = [int(x) for x in re.findall(r"\b(20\d{2}|19\d{2})\b", t)]
+    if tramo and meses[0] > meses[-1] and len(anios) >= 2:
+        anios = [max(anios)]                                    # «de noviembre de 2025 a febrero de 2026»: un tramo
     if len(anios) >= 2:
         q["anio"], q["comparar"] = max(anios), min(anios)
     elif anios:
-        q["anio"] = anios[0]
+        m = re.search(r"\b(vs\.?|versus|contra|comparad[oa] con|respecto (a|al|de)|frente a)\s+(?:el\s+)?(?:ano\s+)?(\d{4})", t)
+        if m:
+            q["comparar"] = int(m.group(3))                     # «abril comparado con 2025»: 2025 es la comparación
+        else:
+            q["anio"] = anios[0]
     eje = _eje(t)
     if eje:
         q["tema"] = eje                                                 # «qué región exporta más», «en qué mes se exportó más»
@@ -512,7 +524,7 @@ def entender(texto, extra=()):
     elif re.search(r"\b(en el mes|del mes|mensual|solo el mes)\b", t):
         q["vista"] = "mes"
     sin_meses = re.sub(r"\b(" + "|".join(_MES_PALABRA) + r")\b", " ", t)
-    q["ultimos"] = ultimos_meses(t)
+    q["ultimos"] = ultimos_meses(t) or (tramo if tramo and meses[0] != 1 else None)
     q["palabras"] = [w for w in _palabras(re.sub(r"\b(19|20)\d{2}\b", " ", sin_meses)) if w not in ("de", "del", "la", "el", "en", "y", "a")]
     return q
 

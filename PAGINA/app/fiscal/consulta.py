@@ -337,11 +337,17 @@ def entender(texto, departamento=None, sector=None):
             q["nivel"] = k
             break
     meses = [_MES_PALABRA[w] for w in _palabras(t) if w in _MES_PALABRA]
+    tramo = None
     if meses:
         q["mes"] = meses[-1]                         # «de enero a octubre»: el último mes nombrado, en acumulado
         if len(meses) > 1:
-            q["vista"] = "acumulado"
+            if meses[0] == 1:
+                q["vista"] = "acumulado"
+            else:                                    # «de julio a setiembre», «entre agosto y octubre»: la suma del tramo
+                tramo = (meses[-1] - meses[0]) % 12 + 1
     anios = [int(a) for a in re.findall(r"\b(20\d{2}|19\d{2})\b", t)]
+    if tramo and meses[0] > meses[-1] and len(anios) >= 2:
+        anios = [max(anios)]                         # «de noviembre de 2025 a febrero de 2026»: un solo tramo, no una comparación
     if anios:
         # «2026 vs 2024», «2024 contra 2026», «comparado con 2024»: el año mayor es el que se mira; el menor, la comparación
         if len(anios) >= 2:
@@ -372,7 +378,8 @@ def entender(texto, departamento=None, sector=None):
     # «educación», «salud», «transporte»… son funciones: solo la inversión se abre por función
     if q["item"] and not gas and any(w in _FUNCIONES for w in q["item"]) and q["sector"] == "gasto":
         q["sector"] = "inversion"
-    q["ultimos"] = ultimos_meses(t)
+    q["ultimos"] = ultimos_meses(t) or tramo
+    q["por_nivel"] = bool(re.search(_POR_NIVEL, t))
     q["por_anio"] = bool(re.search(_POR_ANIO, t))
     m = re.search(r"\b(ultimos|ultimas) (\w+) anos\b", t)
     q["ultimos_anios"] = (int(m.group(2)) if m.group(2).isdigit() else _NUMEROS.get(m.group(2))) if m else None
@@ -438,6 +445,8 @@ def _suma_meses(filas, real):
     suma = sum(f["mes_a"] or 0 for f in filas)
     suma_b = sum(f["mes_b"] or 0 for f in filas)
     clave = "var_mes" if real else "var_mes_nominal"
+    if any(f["mes_a"] and not f["mes_b"] for f in filas):
+        return suma, suma_b, None                    # algún mes no tiene con qué compararse: la suma no es comparable
     if all(f.get(clave) is not None and f["mes_a"] for f in filas):
         base = sum(f["mes_a"] / (1 + f[clave] / 100) for f in filas)
         var = (suma / base - 1) * 100 if base else None
@@ -452,21 +461,43 @@ def _tramo(c0, c1):
     return f"{desde} a {c1['titulo_mes'].lower()} de {c1['anio']}"
 
 
+def _en_los_meses(c0, c1, n):
+    """«en los últimos tres meses, de julio a setiembre de 2026» si el tramo llega al último mes con datos; si no,
+    «de abril a junio de 2026 (tres meses)»."""
+    n = EN_LETRAS.get(n, n)
+    if c1["periodo"] == c1.get("ultimo"):
+        return f"en los últimos {n} meses, de {_tramo(c0, c1)}"
+    return f"de {_tramo(c0, c1)} ({n} meses)"
+
+
+def _etq_tramo(c0, c1):
+    """«Jul.-Set. 2026» o, si el tramo cruza de año, «Nov. 2025-Feb. 2026»."""
+    if c0["anio"] != c1["anio"]:
+        return f"{c0['titulo_mes'][:3]}. {c0['anio']}-{c1['titulo_mes'][:3]}. {c1['anio']}"
+    return f"{c0['titulo_mes'][:3]}.-{c1['titulo_mes'][:3]}. {c1['anio']}"
+
+
+def _mismos_meses(c):
+    """«los mismos meses del año anterior» o, si se comparó con otro año, «los mismos meses de 2024»."""
+    return "los mismos meses del año anterior" if c["comparar"] == c["anio"] - 1 else f"los mismos meses de {c['comparar']}"
+
+
 def _ultimos(serie, sujeto, real):
-    """Párrafo de «los últimos N meses»: la suma de los meses y su variación frente a los mismos meses del año anterior."""
+    """Párrafo de «los últimos N meses»: la suma de los meses y su variación frente a los mismos meses del año de comparación."""
     (c0, _), (c1, _) = serie[0], serie[-1]
     suma, suma_b, var = _suma_meses([f for _, f in serie], real)
     meses = "; ".join(f"{c['titulo_mes'][:3]}. S/ {_num(f['mes_a'])} mill." for c, f in serie)
-    return [[{"t": f"{sujeto} en los últimos {EN_LETRAS.get(len(serie), len(serie))} meses, de {_tramo(c0, c1)}: "},
+    return [[{"t": f"{sujeto} {_en_los_meses(c0, c1, len(serie))}: "},
              {"t": f"S/ {_num(suma)} millones", "b": True},
-             {"t": f", {_var(var, real)} frente a los mismos meses del año anterior (S/ {_num(suma_b)} millones)."}],
+             {"t": f", {_var(var, real)} frente a {_mismos_meses(c1)} (S/ {_num(suma_b)} millones)." if var is not None
+              else f"; no se puede comparar con {_mismos_meses(c1)}: la página no tiene todos esos meses."}],
             [{"t": f"Mes a mes: {meses}"}]]
 
 
 EN_LETRAS = {2: "dos", 3: "tres", 4: "cuatro", 5: "cinco", 6: "seis", 7: "siete", 8: "ocho", 9: "nueve", 10: "diez", 11: "once", 12: "doce"}
 
 
-def responder(q, c, region, v=None, serie=None):
+def responder(q, c, region, v=None, serie=None, por_nivel=None):
     """Texto de la respuesta: lista de párrafos (cada uno, lista de trozos {t, b?} para poner en negrita las cifras),
     más lo que se entendió. c: salida de ejecucion.cuadros (ya con el nivel pedido). v: de ejecucion.variaciones."""
     inv = c["sector"] == "inversion"
@@ -484,7 +515,9 @@ def responder(q, c, region, v=None, serie=None):
              {"t": f" en {mes} de {a}, {_var(vm, real)} respecto a {mes} de {b} (S/ {_num(fila['mes_b'])} millones)."}]
     acum_p = [{"t": f"En el acumulado de enero a {mes} de {a} suma "}, {"t": f"S/ {_num(fila['acum_a'])} millones", "b": True},
               {"t": f", {_var(va, real)} frente al mismo periodo de {b} (S/ {_num(fila['acum_b'])} millones)."}]
-    if q.get("tema") == "niveles" and not c["nivel"] and not item:
+    if q.get("tema") == "niveles" and not c["nivel"] and item and por_nivel:
+        parrafos += _item_por_nivel(q, por_nivel, f"{sujeto} de {region} en {_nombre_item(item, c['sector'])}", real)
+    elif q.get("tema") == "niveles" and not c["nivel"] and not item:
         if serie and len(serie) > 1:
             parrafos += _ultimos_por_nivel([cx for cx, _ in serie], sujeto, region, real)
         else:
@@ -498,7 +531,9 @@ def responder(q, c, region, v=None, serie=None):
         parrafos += [acum_p, [{"t": f"Solo en {mes} de {a}: S/ {_num(fila['mes_a'])} millones ({_var(vm, real)})."}]]
     else:
         parrafos += [mes_p, acum_p]
-    if inv and fila.get("pim") is not None and q.get("tema") != "niveles":
+    if inv and q.get("tema") == "avance" and q.get("por_nivel") and not c["nivel"] and not item:
+        parrafos += _avance_por_nivel(c)
+    elif inv and fila.get("pim") is not None and q.get("tema") != "niveles":
         parejo = round(int(c["periodo"][5:]) / 12 * 100, 1)
         av = fila.get("avance")
         juicio = "" if av is None else " por encima del" if av > parejo + 2 else " por debajo del" if av < parejo - 2 else " cerca del"
@@ -520,7 +555,7 @@ def responder(q, c, region, v=None, serie=None):
     if not real:
         parrafos.append([{"t": "Variación nominal: falta el IPC de Lima de algún mes para deflactar."}])
     entendido = {"departamento": region, "sector": "Inversión pública" if inv else "Gasto corriente no financiero",
-                 "periodo": (f"{serie[0][0]['titulo_mes'][:3]}.-{c['titulo_mes'][:3]}. {a}" if serie and len(serie) > 1 else f"{c['titulo_mes']} {a}"), "comparar": str(b), "nivel": c["nivel_nombre"] if c["nivel"] else "Los tres niveles",
+                 "periodo": (_etq_tramo(serie[0][0], c) if serie and len(serie) > 1 else f"{c['titulo_mes']} {a}"), "comparar": str(b), "nivel": c["nivel_nombre"] if c["nivel"] else "Los tres niveles",
                  "detalle": (_nombre_funcion(item["nombre"]) if inv else _sin_codigo(item["nombre"])) if item else None, "tema": {"variaciones": "Principales variaciones", "avance": "Avance del PIM", "niveles": "Por nivel de gobierno"}.get(q.get("tema"))}
     return {"parrafos": parrafos, "entendido": entendido}
 
@@ -551,9 +586,45 @@ def _por_nivel(c, sujeto, region, vista, real):
     return mes_b + acum_b
 
 
+def _avance_por_nivel(c):
+    """«Avance del PIM por nivel de gobierno»: el PIM del año y el avance a la fecha de cada nivel y del total."""
+    a, mes = c["anio"], c["titulo_mes"].lower()
+    parejo = round(int(c["periodo"][5:]) / 12 * 100, 1)
+    total = c["niveles"][-1]
+    out = [[{"t": f"Avance del PIM de {a} a {mes}, por nivel de gobierno (ritmo parejo: {_num(parejo)} %). En total, "},
+            {"t": f"{_num(total.get('avance'))} %", "b": True}, {"t": f" de S/ {_num(total.get('pim'))} millones:"}]]
+    for nombre, f in zip([NIVELES[n] for n in NIVELES], c["niveles"][:3]):
+        if f.get("pim") is None:
+            continue
+        out.append([{"t": nombre, "li": "ul"}, {"t": " — "}, {"t": f"{_num(f.get('avance'))} %", "b": True},
+                    {"t": f" de un PIM de S/ {_num(f['pim'])} millones"},
+                    {"t": f" (a {mes} de {c['comparar']}: {_num(f['avance_b'])} %)", "s": True} if f.get("avance_b") is not None else {"t": ""}])
+    return out
+
+
+def _item_por_nivel(q, por_nivel, que, real):
+    """«Bienes y servicios por nivel de gobierno», «inversión en transporte por nivel»: la genérica o función en cada
+    nivel, en el mes y en el acumulado. por_nivel = {código del nivel: cuadros de ese nivel}."""
+    c = next(iter(por_nivel.values()))
+    a, b, mes = c["anio"], c["comparar"], c["titulo_mes"].lower()
+    out = [[{"t": f"{que}, por nivel de gobierno: {mes} de {a} y acumulado de enero a {mes} (variación frente a {b}):"}]]
+    for k in NIVELES:
+        cx = por_nivel.get(k)
+        f, item = fila_de(q, cx) if cx else (None, None)
+        if item is None:
+            out.append([{"t": NIVELES[k], "li": "ul"}, {"t": " — sin datos de esa partida"}])
+            continue
+        vm = f["var_mes"] if real else f["var_mes_nominal"]
+        va = f["var_acum"] if real else f["var_acum_nominal"]
+        out.append([{"t": NIVELES[k], "li": "ul"}, {"t": " — "}, {"t": f"S/ {_num(f['mes_a'])} millones", "b": True},
+                    {"t": f" en {mes} ({_var(vm, real)}); "}, {"t": f"S/ {_num(f['acum_a'])} millones", "b": True},
+                    {"t": f" en el acumulado ({_var(va, real)})"}])
+    return out
+
+
 def _ultimos_por_nivel(cuadros, sujeto, region, real):
     """«Los últimos N meses, por nivel de gobierno»: la suma de esos meses de cada nivel y del total, con su variación
-    frente a los mismos meses del año anterior y su peso en el total; luego el total mes a mes."""
+    frente a los mismos meses del año de comparación y su peso en el total; luego el total mes a mes."""
     c0, c1 = cuadros[0], cuadros[-1]
     nombres = [NIVELES[n] for n in NIVELES]
     total = _suma_meses([c["niveles"][-1] for c in cuadros], real)
@@ -563,10 +634,9 @@ def _ultimos_por_nivel(cuadros, sujeto, region, real):
         pct = suma / total[0] * 100 if total[0] else None
         filas.append([{"t": nombre, "li": "ul"}, {"t": " — "}, {"t": f"S/ {_num(suma)} millones", "b": True},
                       {"t": f", {_var(var, real)}"}] + ([{"t": f" ({_num(pct)} % del total)", "s": True}] if pct is not None else []))
-    n = EN_LETRAS.get(len(cuadros), len(cuadros))
     meses = "; ".join(f"{c['titulo_mes'][:3]}. S/ {_num(c['niveles'][-1]['mes_a'])} mill." for c in cuadros)
-    return ([[{"t": f"{sujeto} de {region} por nivel de gobierno en los últimos {n} meses, de {_tramo(c0, c1)}, frente a los "
-                    f"mismos meses del año anterior. En total sumó "},
+    return ([[{"t": f"{sujeto} de {region} por nivel de gobierno {_en_los_meses(c0, c1, len(cuadros))}, frente a "
+                    f"{_mismos_meses(c1)}. En total sumó "},
               {"t": f"S/ {_num(total[0])} millones", "b": True}, {"t": f", {_var(total[2], real)} (S/ {_num(total[1])} millones):"}]]
             + filas + [[{"t": f"Total mes a mes: {meses}"}]])
 

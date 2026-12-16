@@ -200,3 +200,39 @@ def test_ultimos_meses_por_nivel_de_gobierno(datos):
     assert [p[2]["t"] for p in niveles] == ["S/ 51.0 millones", "S/ 84.0 millones", "S/ 117.0 millones"]      # suman el total
     assert "Total mes a mes: Jul. S/ 84.0 mill.; Ago. S/ 84.0 mill.; Set. S/ 84.0 mill." in t
     assert "De enero a" not in t                                                       # no el acumulado del año
+
+
+def _q(datos, q, sector="gasto"):
+    r = datos.get("/v1/consulta", params={"q": q, "sector": sector, "departamento": "16"}).json()["respuesta"]
+    return r, " ".join("".join(x["t"] for x in p) for p in r["parrafos"]), [p for p in r["parrafos"] if p[0].get("li") == "ul"]
+
+
+def test_tramos_de_meses_y_comparaciones(datos):
+    """Simulaciones de preguntas por tramos de meses (los datos de prueba llegan a setiembre de 2026)."""
+    # «de julio a setiembre», «entre agosto y setiembre»: la suma del tramo, no el acumulado del año
+    r, t, _ = _q(datos, "cuanto se gastó de julio a setiembre")
+    assert r["entendido"]["periodo"] == "Jul.-Set. 2026" and "de julio a setiembre de 2026: S/ 252.0 millones" in t
+    r, t, _ = _q(datos, "gasto entre agosto y setiembre de 2026")
+    assert r["entendido"]["periodo"] == "Ago.-Set. 2026" and "S/ 168.0 millones" in t
+    # un tramo que no llega al último mes con datos no son «los últimos»
+    r, t, niv = _q(datos, "gasto del segundo trimestre de 2026 por nivel de gobierno")
+    assert "de abril a junio de 2026 (tres meses)" in t and "últimos" not in t and len(niv) == 3
+    # «de enero a setiembre» sigue siendo el acumulado
+    r, t, _ = _q(datos, "gasto de enero a setiembre por nivel")
+    assert "de enero a setiembre de 2026, frente al mismo periodo de 2025" in t
+    # un tramo que cruza de año; noviembre y diciembre de 2025 no tienen con qué compararse (no hay 2024)
+    r, t, _ = _q(datos, "gasto de noviembre de 2025 a febrero de 2026")
+    assert r["entendido"]["periodo"] == "Nov. 2025-Feb. 2026" and "S/ 318.0 millones; no se puede comparar" in t
+    r, t, _ = _q(datos, "gasto de los ultimos tres meses comparado con 2024")
+    assert "no se puede comparar con los mismos meses de 2024" in t
+
+
+def test_partidas_y_avance_por_nivel(datos):
+    r, t, niv = _q(datos, "bienes y servicios por nivel de gobierno")
+    assert r["entendido"]["detalle"] == "Bienes y servicios" and [p[0]["t"] for p in niv] == ["Gobierno Nacional", "Gobiernos Regionales", "Gobiernos Locales"]
+    assert "Gobierno Nacional — S/ 6.0 millones en setiembre" in t and "S/ 54.0 millones en el acumulado" in t
+    r, t, niv = _q(datos, "inversion en transporte por nivel de gobierno", "inversion")
+    assert "Gobiernos Regionales — sin datos de esa partida" in t                    # el regional invierte en educación
+    r, t, niv = _q(datos, "avance del pim por nivel de gobierno", "inversion")
+    assert "Avance del PIM de 2026 a setiembre, por nivel de gobierno (ritmo parejo: 75.0 %). En total, 55.0 %" in t
+    assert len(niv) == 3 and all("de un PIM de S/" in "".join(x["t"] for x in p) for p in niv)
