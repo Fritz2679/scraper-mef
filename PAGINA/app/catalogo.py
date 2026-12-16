@@ -18,8 +18,7 @@ NIVEL_PIM = {"E": "GOBIERNO NACIONAL", "R": "GOBIERNOS REGIONALES", "M": "GOBIER
 GRUPOS = {"inversion": "Inversión · genérica 2.6", "gasto": "Gasto total · todas las genéricas",
           "pesca": "Pesca · DIREPRO, VBP a precios de 2007",
           "empleo": "Empleo · MTPE, Planilla Electrónica",
-          "manufactura": "Manufactura · IVF de DIREPRO y empresas",
-          "comercio": "Exportaciones e importaciones · ESTAD"}
+          "manufactura": "Manufactura · IVF de DIREPRO y empresas"}
 
 
 @dataclass(frozen=True)
@@ -108,36 +107,7 @@ BASES = {b.id: b for b in [
          ["AÑO", "MES", "REGIÓN", "ACTIVIDAD_ECONOMICA", "EMPLEO"], [8, 6, 20, 24, 12], valor="EMPLEO", usa_niveles=False,
          descripcion="MTPE (PLAME y T-Registro): trabajadores por mes, región y actividad económica (Agrícola, Minería, Manufactura, "
                      "Construcción, Comercio, Servicios y No precisa). Aparte del total, que vive en «empleo»."),
-    # Exportaciones (EXPORT/info_export.md): el ESTAD de cada región, en largo; FOB en miles de US$
-    Base("expo-estad", "comercio", "Exportaciones por grupo de productos (ESTAD)", "Exportaciones", "EXPORTACIONES",
-         ["AÑO", "MES", "DEPARTAMENTO", "ORDEN", "NIVEL", "TIPO", "GRUPO", "RUBRO", "FOB"], [8, 6, 14, 8, 10, 30, 28, 32, 12],
-         valor="FOB", usa_niveles=False, departamentos=("16", "22", "25"),
-         descripcion="ESTAD de Loreto (15.Export), San Martín (14.XLS) y Ucayali (15.XLS): exportaciones FOB por mes y fila del "
-                     "cuadro (total, tipo, grupo y producto), en miles de US$."),
-    Base("impo-estad", "comercio", "Importaciones por uso o destino (ESTAD, aduana de Iquitos)", "Importaciones", "IMPORTACIONES",
-         ["AÑO", "MES", "DEPARTAMENTO", "ORDEN", "NIVEL", "TIPO", "GRUPO", "RUBRO", "FOB"], [8, 6, 14, 8, 10, 30, 28, 34, 12],
-         valor="FOB", usa_niveles=False, departamentos=("16",),
-         descripcion="ESTAD de Loreto (16.Import): importaciones FOB por la aduana de Iquitos según uso o destino económico, "
-                     "en miles de US$."),
-    # Base mensual de SUNAT procesada en la página (sunat_expo.py): una fila por declaración, con su estado
-    Base("expo-sunat", "comercio", "Base mensual de exportaciones (detalle por declaración)", "Exportaciones · base mensual", "BASE MENSUAL",
-         ["AÑO", "MES", "DEPARTAMENTO", "RUC", "EMPRESA", "PARTIDA", "DESCRIPCION", "PRODUCTO", "TIPO", "CATEGORIA",
-          "TIPO_ESTAD", "RUBRO_ESTAD", "COD_PAIS", "PAIS", "CONTINENTE", "COD_ADUANA", "ADUANA", "FECHA_EMBARQUE", "KILOS",
-          "CANTIDAD", "UNIDAD", "BORRAR_PARA", "ESTADO", "MOTIVO", "FOB_USD", "FOB"],
-         [8, 6, 14, 13, 40, 12, 50, 28, 28, 28, 28, 26, 8, 20, 12, 8, 20, 10, 10, 10, 8, 14, 11, 40, 14, 10],
-         valor="FOB", usa_niveles=False, departamentos=("16", "22", "25"),
-         descripcion="Base mensual de exportaciones con los diccionarios de ANUAL_PRO (producto, categoría, país, aduana, empresa) y el "
-                     "estado de cada fila: ok (entra a los cuadros), verificar, borrar o clasificar. FOB en miles de US$ "
-                     "(ROUND por fila, como la hoja ORIGEN); FOB_USD sin redondear."),
-    # Base mensual de importaciones por la aduana de Iquitos (sunat_impo.py)
-    Base("impo-base", "comercio", "Base mensual de importaciones (aduana de Iquitos, detalle)", "Importaciones · base mensual", "BASE MENSUAL IMPO",
-         ["AÑO", "MES", "DEPARTAMENTO", "ADUANA", "RUC", "EMPRESA", "PARTIDA", "PRODUCTO", "COD_CUODE", "TIPO", "CATEGORIA",
-          "DESC_CUODE", "RUBRO_ESTAD", "COD_PAIS", "PAIS", "CONTINENTE", "KILOS", "FLETE", "SEGURO", "CIF", "ESTADO", "MOTIVO",
-          "FOB_USD", "FOB"],
-         [8, 6, 12, 8, 13, 40, 12, 32, 9, 20, 32, 34, 30, 8, 18, 12, 10, 10, 10, 12, 11, 30, 12, 10],
-         valor="FOB", usa_niveles=False, departamentos=("16",),
-         descripcion="Importaciones de la aduana de Iquitos con la clasificación del proyecto ANUAL_PRO - IMPORTACIONES (CUODE o "
-                     "partida manual), empresa, producto y país. FOB en miles de US$ (ROUND por fila, como el CUADRO 16)."),
+
 ]}
 
 # columnas internas para filtrar (no salen en las descargas)

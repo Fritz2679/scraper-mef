@@ -23,7 +23,6 @@ Son notebooks de **Google Colab** que extraen datos de ejecución presupuestal d
 **Estructura del repositorio:**
 - `FISCAL/`: scrapers del MEF y la página web (índice de la carpeta en `FISCAL/README.md`): `notebooks/`, `automatizacion/`
   (los notebooks en GitHub Actions), `mantenimiento/` (Neon), `docs/` y `api/`.
-- `EXPORT/`: proyecto de exportaciones de Infotrade (notebook y su `.md`).
 - `EMPLEO/`: scraper del empleo formal por región y actividad (Power BI del MTPE), con su `empleo.md`.
 - `PESCA/`: LONG mensual de pesca de Loreto, San Martín y Ucayali desde los Excel de DIREPRO (VBP a precios de 2007), con su `pesca.md`.
 
@@ -290,10 +289,6 @@ API interna para que el equipo entre, marque y descargue las bases. Prototipo de
 - Decisiones del usuario: uso interno; actualización mensual; departamentos con casillas; nada de códigos técnicos a la vista; "Estado de los datos" va como tarjeta dentro de "Actualizar base de datos"; se quitó "Qué trae cada base"; el servicio de la deuda va dentro de "Gasto por genérica".
 
 ---
-
-## 14. Proyecto Exportaciones (Infotrade · PROMPERÚ)
-
-Es un proyecto aparte, con su propio documento de contexto: **`EXPORT/exportaciones_scraper_infotrade.md`**. Allí están la API descubierta, el notebook `EXPORT/EXP_Infotrade_Exportaciones.ipynb`, las carpetas de Drive, el control y los pendientes.
 
 ## Fase 2 · scraper del MEF en el servidor
 

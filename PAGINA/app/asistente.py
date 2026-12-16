@@ -1,7 +1,7 @@
 """Asistente por sectores, sin IA: responde con las cifras de los cuadros del sector que se mira (pesca,
-manufactura, empleo, exportaciones, importaciones; el gasto y la inversión los responde `fiscal.consulta`).
+manufactura, empleo; el gasto y la inversión los responde `fiscal.consulta`).
 
-La pregunta se lee con reglas fijas: el sector (por sus palabras: «petróleo», «exportaciones», «empleo»… o, si no las
+La pregunta se lee con reglas fijas: el sector (por sus palabras: «pesca», «manufactura», «empleo»… o, si no las
 dice, el de la página abierta), la región, el mes y el año, el acumulado y la fila del cuadro («boquichico»,
 «productos tradicionales»). Las cifras salen de las mismas funciones de la pestaña «Cuadros»: nunca se inventan.
 Cada cuadro se pasa a una forma común (`filas`), así la redacción es una sola para todos los sectores.
@@ -12,35 +12,27 @@ from . import lexico
 from .fiscal.consulta import _CONOCIDAS, _MES_PALABRA, EN_LETRAS, VARIACIONES, _palabras, corregir, ultimos_meses
 from .fiscal.ejecucion import MESES, _norm
 
-# orden de búsqueda: lo más específico primero («exportaciones de petróleo» es exportaciones; «inversión en pesca» es
+# orden de búsqueda: lo más específico primero («inversión en pesca» es
 # inversión; «empleo en manufactura» es empleo)
-REGLAS = [("expo", r"\b(exportaciones?|exporta(do|dos|ron|mos)?|ventas al exterior|fob)\b"),
-          ("impo", r"\b(importaciones?|importa(do|dos|ron)?|compras al exterior)\b"),
-          ("fiscal", r"\b(inversion(es)?|gastos?( corriente)?|presupuesto|pim|devengado|ejecucion|obras|proyectos?)\b"),
+REGLAS = [("fiscal", r"\b(inversion(es)?|gastos?( corriente)?|presupuesto|pim|devengado|ejecucion|obras|proyectos?)\b"),
           ("empleo", r"\b(empleos?|trabajadores|empleados|asalariados|puestos de trabajo|planilla electronica)\b"),
           ("manu", r"\b(manufactura|manufacturer[oa]s?|industrial|ivf|refinacion|fabricacion)\b"),
           ("pesca", r"\b(pesca|pesquer[oa]s?|peces|pescados?|desembarques?|ornamentales?|acuicultura|especies?)\b")]
-NOMBRE = {"pesca": "Pesca", "manu": "Manufactura", "empleo": "Empleo", "expo": "Exportaciones",
-          "impo": "Importaciones", "gasto": "Gasto corriente no financiero", "inversion": "Inversión pública"}
+NOMBRE = {"pesca": "Pesca", "manu": "Manufactura", "empleo": "Empleo",
+          "gasto": "Gasto corriente no financiero", "inversion": "Inversión pública"}
 SECTORES = tuple(NOMBRE)
-DE = {"pesca": "la pesca", "manu": "la manufactura", "empleo": "el empleo",
-      "expo": "las exportaciones", "impo": "las importaciones"}
+DE = {"pesca": "la pesca", "manu": "la manufactura", "empleo": "el empleo"}
 # lo que dice el saludo de cada sector: «Puedo darte …»
 QUE = {"pesca": "el valor bruto de la producción pesquera, el desembarque por estado y especie y los peces ornamentales",
        "manu": "el índice de volumen físico manufacturero: el sector, la manufactura primaria y no primaria y cada rama",
-       "empleo": "el empleo formal privado (trabajadores en planilla) por rama de actividad",
-       "expo": "las exportaciones FOB por grupo de productos (tradicionales y no tradicionales)",
-       "impo": "las importaciones FOB por uso o destino económico"}
-# palabras que nombran el sector o el cuadro entero: valen poco al buscar la fila («exportaciones de petróleo» es la
-# fila del petróleo, no la del total de exportaciones)
+       "empleo": "el empleo formal privado (trabajadores en planilla) por rama de actividad"}
+# palabras que nombran el sector o el cuadro entero: valen poco al buscar la fila
 _DEBILES = {"total", "sector", "produccion", "productos", "valor", "bruto", "desembarque", "estado", "otros", "otras", "bienes"}
 # palabras que solo nombran el sector de la pregunta: no se usan para buscar la fila («empleo en manufactura» busca
 # «manufactura» en el cuadro de empleo; «manufactura» sola, en su propio cuadro, es el total)
 _DEL_SECTOR = {"pesca": {"pesca", "pesquera", "pesquero", "pesqueros", "produccion"},
                "manu": {"manufactura", "manufacturera", "manufacturero", "industria", "industrial", "ivf", "indice", "produccion", "sector"},
-               "empleo": {"empleo", "empleos", "formal", "privado", "trabajadores", "empleados", "asalariados", "planilla"},
-               "expo": {"exportaciones", "exportacion", "exporta", "exportado", "exportados", "exportaron", "fob", "ventas", "exterior"},
-               "impo": {"importaciones", "importacion", "importa", "importado", "importados", "importaron", "fob", "compras", "exterior"}}
+               "empleo": {"empleo", "empleos", "formal", "privado", "trabajadores", "empleados", "asalariados", "planilla"}}
 # palabras de la pregunta que no nombran una fila (para avisar «no encontré …» solo con las que sí parecían nombrarla)
 _NO_FILA = {"de", "del", "la", "las", "los", "el", "en", "y", "o", "a", "al", "que", "cuanto", "cuanta", "cuantos", "como", "cual",
             "fue", "es", "son", "por", "para", "con", "mes", "ano", "anos", "ultimo", "dame", "quiero", "saber", "ver", "hay", "cuando",
@@ -55,20 +47,11 @@ _NO_FILA = {"de", "del", "la", "las", "los", "el", "en", "y", "o", "a", "al", "q
             "pesa", "peso", "tanto", "producto", "productos", "principal", "lote", "rama", "especie", "rubro", "menos"}
 
 
-# palabras que nombran de verdad el sector (no solo un producto suyo): en la página de exportaciones, «petróleo» es la
-# fila del petróleo exportado
-_FUERTE = {"pesca": r"\b(pesca|pesquer\w*|desembarques?|acuicultura)\b",
-           "manu": r"\b(manufactur\w*|ivf|industria\w*|refinacion|fabricacion)\b"}
-
-
 def sector_de(texto, pagina=None):
-    """El sector que nombra la pregunta («fiscal» para gasto o inversión) o None. pagina: el sector abierto; si es
-    exportaciones o importaciones y la pregunta solo nombra un producto de otro sector («el petróleo»), se queda en él."""
+    """El sector que nombra la pregunta («fiscal» para gasto o inversión) o None. pagina: el sector abierto (no cambia
+    la respuesta; se mantiene por compatibilidad)."""
     t, _ = corregir(texto)
-    s = next((s for s, r in REGLAS if re.search(r, t)), None)
-    if pagina in ("expo", "impo") and s in _FUERTE and not re.search(_FUERTE[s], t):
-        return pagina
-    return s
+    return next((s for s, r in REGLAS if re.search(r, t)), None)
 
 
 def _bonito(nombre):
@@ -105,13 +88,6 @@ def filas(sector, c):
             total = bool(f.get("total")) or _norm(n) == "sector manufactura"
             sujeto = "La producción manufacturera" if total else f"La rama {n}" if f.get("nivel", 0) > 0 else f"La {_minus(n)}"
             fila(n, sujeto, n, "índice", f, total=total, hoja=f.get("nivel", 0) > 0)
-    elif sector in ("expo", "impo"):
-        que = "exportaciones" if sector == "expo" else "importaciones"
-        for f in c["sintesis"]:
-            n = _bonito(f["nombre"])
-            total = bool(f.get("total"))
-            sujeto = f"Las {que}" if total else f"Las {que} de {_minus(n)}"
-            fila(n, sujeto, n, "millones de US$", f, total=total, hoja=f.get("nivel", 0) > 0)
     elif sector == "empleo":
         for f in c["cuadro"]:
             n = f["rama"]
@@ -122,18 +98,10 @@ def filas(sector, c):
     return out, {"anio": a, "comparar": b, "mes": int(c["periodo"][5:]), "dec": c.get("dec")}
 
 
-# cómo se nombra una fila en la calle y cómo se llama en el cuadro («pescado» es la fila «Pesqueros» de exportaciones)
-_SINON_FILA = {"pesca": "pesqueros", "pescado": "pesqueros", "pescados": "pesqueros", "peces": "pesqueros",
-               "agricola": "agropecuarios", "agricolas": "agropecuarios", "agropecuario": "agropecuarios",
-               "madera": "maderas", "animal": "animales", "mineria": "mineros", "minerales": "mineros", "oro": "mineros",
-               "textil": "textiles", "quimico": "quimicos", "petroleo": "petroleo", "combustibles": "petroleo"}
-
-
 def buscar(palabras, lista):
     """La fila que nombra la pregunta, o None. Cada palabra que coincide suma 1 (½ si es de las que nombran el cuadro
     entero); cada palabra de la fila que la pregunta no dice resta un poco, para preferir la fila más justa
     («manufactura primaria» no es «manufactura no primaria»)."""
-    palabras = list(palabras) + [_SINON_FILA[w] for w in palabras if w in _SINON_FILA and _SINON_FILA[w] not in palabras]
     mejor, puntos = None, 0.0
     for f in lista:
         p = 0.0
@@ -322,13 +290,9 @@ def _cuota(f, lista, per, region, vista, dec):
 
 
 # lo que nombra cada cuadro al ordenar sus filas: (singular, plural, «más …» singular, «más …» plural)
-_RANK = {"expo": ("producto", "productos", "más exportado", "más exportados"),
-         "impo": ("rubro", "rubros", "más importado", "más importados"),
-         "pesca": ("especie", "especies", "más desembarcada", "más desembarcadas"),
+_RANK = {"pesca": ("especie", "especies", "más desembarcada", "más desembarcadas"),
          "empleo": ("rama", "ramas", "con más trabajadores", "con más trabajadores")}
-_MENOS = {"más exportado": "menos exportado", "más exportados": "menos exportados", "más importado": "menos importado",
-          "más importados": "menos importados",
-          "más desembarcada": "menos desembarcada", "más desembarcadas": "menos desembarcadas",
+_MENOS = {"más desembarcada": "menos desembarcada", "más desembarcadas": "menos desembarcadas",
           "con más trabajadores": "con menos trabajadores"}
 
 
@@ -376,8 +340,7 @@ def _ranking(q, lista, per, region, sector, dec):
     return out + [item(f) for f in hojas[:n]]
 
 
-_VERBO = {"expo": ("exportaciones", "exportó"), "impo": ("importaciones", "importó"),
-          "pesca": ("producción pesquera", "pescó"), "empleo": ("empleo formal", "empleó"), "manu": ("producción manufacturera", "produjo")}
+_VERBO = {"pesca": ("producción pesquera", "pescó"), "empleo": ("empleo formal", "empleó"), "manu": ("producción manufacturera", "produjo")}
 
 
 def _fila_igual(f, lista):
@@ -581,10 +544,6 @@ def sugerencias(sector, lista=None):
     if sector == "empleo":
         return ["Empleo formal del último mes", f"Empleo en {(nombre or 'comercio').lower()}", "Empleo en servicios",
                 "Principales variaciones del empleo"]
-    if sector in ("expo", "impo"):
-        que = "Exportaciones" if sector == "expo" else "Importaciones"
-        return [f"{que} del último mes", f"{que}, acumulado del año", f"{que} de {(nombre or 'productos tradicionales').lower()}",
-                f"Principales variaciones de las {que.lower()}"]
     return []
 
 
@@ -592,8 +551,8 @@ def ayuda(sector=None):
     if sector in QUE:
         return (f"En {NOMBRE[sector].lower()} puedo darte {QUE[sector]}: un mes o el acumulado del año frente al año anterior, "
                 "una fila del cuadro o las principales variaciones. También respondo por otros sectores si los nombras "
-                "(pesca, manufactura, empleo, exportaciones, inversión, gasto). Si no dices la región o el mes, "
+                "(pesca, manufactura, empleo, inversión, gasto). Si no dices la región o el mes, "
                 "uso los que tienes abiertos y el último mes con datos.")
     return ("Puedo responder con las cifras de los cuadros: pesca, manufactura, empleo, "
-            "exportaciones e importaciones, inversión pública y gasto corriente. Nombra el sector y, si quieres, la región, "
-            "el mes o una fila del cuadro: por ejemplo, «desembarque de boquichico en octubre» o «exportaciones de Loreto, acumulado».")
+            "inversión pública y gasto corriente. Nombra el sector y, si quieres, la región, "
+            "el mes o una fila del cuadro: por ejemplo, «desembarque de boquichico en octubre» o «empleo de Loreto, acumulado».")

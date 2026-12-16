@@ -24,15 +24,14 @@ scraper (o carga de una plantilla) → base de datos → descargas en Excel → 
 |---|---|---|---|---|
 | Pesca | producción pesquera y VBP · Anexo 2 | DIREPRO Loreto, San Martín y Ucayali | **archivo mensual**: el Excel de cada DIREPRO se sube en la página (o el LONG de los notebooks de `PESCA/`) | **en el API** |
 | Empleo | trabajadores asalariados privados formales, por sector · Anexo | MTPE (PLAME y T-Registro) | scraper de `EMPLEO/` en GitHub Actions (o su Excel subido en la página) | **en el API**, con cuadro, gráfico y anexo |
-| Exportaciones | por grupo de productos · Anexo | SUNAT | **archivo mensual** (base de SUNAT → ESTAD) | **en el API** |
-| Importaciones (Loreto) | FOB por uso o destino, aduana de Iquitos · Anexo | SUNAT | **archivo mensual** (base de SUNAT → ESTAD) | **en el API** |
 | Gasto corriente no financiero | por nivel, mes y acumulado, var. % real · Anexos de ejecución por nivel | MEF, Consulta Amigable | `Fiscal_Scraper` + API | **en el API** (fase 1) |
 | Inversión pública | por nivel, var. % real y avance del PIM · Anexos de inversión por nivel | MEF, Consulta Amigable | `Fiscal_Scraper` + API | **en el API** (fase 1) |
 
 Agropecuario, manufactura, despachos de cemento y crédito, depósitos y morosidad se quitaron de la página (noviembre
 2026): no se construyeron. El índice de cada región queda en I. Actividad productiva, II. Aspectos laborales,
-III. Sector externo, IV. Ejecución del presupuesto y V. Anexos. El Resumen ejecutivo (hechos de importancia y
-Cuadro 1) se quitó de la página en diciembre de 2026.
+III. Ejecución del presupuesto, IV. Hidrología y V. Anexos. En diciembre de 2026 se quitaron también el Resumen
+ejecutivo (hechos de importancia y Cuadro 1) y el sector externo (exportaciones e importaciones: cuadros, base
+mensual de SUNAT, ESTAD de comercio y sus tablas en Neon).
 
 **Arquitectura:** Render sirve la página y las descargas; Neon guarda los datos; los scrapers (MEF, SBS)
 corren en **GitHub Actions** y escriben directo en Neon; los archivos mensuales se suben en la página.
@@ -238,112 +237,6 @@ En cada región, Sector pesca → Cuadros:
   archivos»: se llevan al formato del LONG (mes a número, VBP a precios de 2007, nombres del crudo);
 - descarga en Excel (`app/pesca/pesca_cuadros.py`).
 
-## Exportaciones e importaciones (ESTAD)
-
-El ESTAD de cada región es la única fuente (EXPORT/info_export.md). Se sube en «Exportaciones → Actualizar» (o en «Subir
-archivos»): ESTADLO.xlsx (15.Export y 16.Import), ESTADSMN.xlsx (14.XLS) o ESTADUCA.xlsx (15.XLS). La página reconoce las
-hojas por su título, lee solo las columnas de cada mes (fecha en la fila 5 y menos de 5 caracteres en la fila 4: nunca la
-«Var.%» ni los «Ene.-Mes» del final) y guarda cada fila del cuadro (total, tipo, grupo, producto) en las bases
-`expo-estad` e `impo-estad` (miles de US$). Las notas al pie del ESTAD («Resto», «Otras») pasan al anexo.
-
-Cuadros (`/v1/cuadros/exportaciones?departamento=16&periodo=AAAA-MM[&flujo=impo][&formato=xlsx]`):
-- **Síntesis** (Cuadro N° 7 Loreto, N° 5 San Martín, N° 8 Ucayali): regla del Cuadro_LOR — millones de US$ con
-  REDONDEAR (Loreto 2 decimales; San Martín y Ucayali 1), total = suma de los tipos redondeados, variaciones con las
-  cifras redondeadas, estructura % del mes del año anterior y contribución; la página muestra además las variaciones
-  exactas (miles de US$) para redactar.
-- **Anexo** (Loreto 6 y 7, San Martín 4, Ucayali 6): 13 meses + total Ene.-Dic. del año anterior, todas las filas del ESTAD.
-- **Gráficos** (ENLACE ESTAD de las SERIES): variación % anual de 12 años (Ucayali: enero-mes en todos los años; Loreto
-  corta las barras de más de 250 %), circulares de no tradicionales (6 principales + Otros, año anterior y enero-mes) y
-  los 5 principales productos de enero-mes y del mes.
-
-### Base mensual (pestañas «Base mensual» y «Resumen Export» de Exportaciones)
-
-**Desde el 20/11/2026: ANUAL_PRO actualizado (vía principal).** El usuario mantiene el ANUAL_PRO_AAAA.xlsx al día en su
-computadora (hoja ORIGEN y diccionarios: UNICOS con PROD_UNICOS, PAISES, EMPRESAS y ADUANA; PARTIDA o LISTA SUNAT) y lo
-sube en «Base mensual». La página carga los diccionarios, procesa la hoja ORIGEN (entran las filas de empresas con
-BORRAR PARA = OK; las por verificar o sin clasificar se avisan y se corrigen en el ANUAL_PRO) y **pasa solos al ESTAD**
-los meses que aún no están en él y su último mes si es el más reciente del ESTAD (`carga._depurada_al_estad`). Un mes
-anterior que ya está en el ESTAD no se reemplaza (puede estar publicado; p. ej. al subir el ANUAL_PRO de un año pasado):
-si difiere, la carga lo avisa y se pasa a mano con «Volver a pasar al ESTAD».
-
-**También (19/11/2026): base depurada.** El usuario limpia y clasifica la base del mes en su computadora y sube un
-`.xlsx` con las columnas de SUNAT (`ruc11`, `partorig`, `dcom`, `fob`, `ubigeo_dep`, `ano_mes` o `AÑO` y `MES`,
-`pais`, `aduana`, `kilos`…; el encabezado puede estar en cualquiera de las primeras 15 filas) **más `TIPO`, `CATEGORÍA`
-y `PRODUCTO`** (`sunat_expo.es_depurada` / `leer_depurada`). Todas sus filas quedan **ok** (MOTIVO «Base depurada»): no
-pasan por empresas, reglas, términos, condiciones ni PROD_UNICOS; solo se ubican en las filas del ESTAD (por tipo,
-categoría y producto, con las equivalencias guardadas) y **el mes pasa solo al ESTAD** al subirla
-(`carga._depurada_al_estad`). Reprocesar la base (p. ej. al subir diccionarios) no toca esas filas. La pestaña «Base
-mensual» ya no tiene la revisión: muestra el ESTAD del mes contra el cargado, los productos que van a «Resto» (se
-corrigen en la base local) y un botón para volver a pasar el mes al ESTAD (si el ESTAD de la región se subió después).
-Una base cruda (`X_AAAAMM.xlsx` sin TIPO, CATEGORÍA ni PRODUCTO) se sigue leyendo con el flujo de abajo, pero avisa que
-hay que subir la depurada: sus filas por verificar no entran. Los endpoints de revisión siguen en la API, sin uso en la
-página.
-
-Flujo anterior (hasta el 18/11/2026):
-
-El flujo de ANUAL_PRO (hoja ORIGEN y tablas dinámicas) en la página (`sunat_expo.py`, base `expo-sunat`):
-1. Subir un **ANUAL_PRO_AAAA.xlsx** una vez: carga los diccionarios (UNICOS: PROD_UNICOS, PAISES, EMPRESAS, ADUANA; y
-   PARTIDA) y su hoja ORIGEN como base de ese año.
-2. Cada mes, subir la base de SUNAT tal como llega (**X_AAAAMM.xlsx**). Cada fila toma producto, categoría, país,
-   aduana, empresa y BORRAR PARA, y un estado: **ok** (BORRAR PARA = OK; solo estas entran), **verificar** (empresa nueva
-   o BORRAR PARA vacío), **borrar** (BORRAR PARA con otra cosa, o una regla de limpieza obligatoria: hoy, café y tara en
-   polvo en Loreto; se editan en la página) o **clasificar** (partida sin tipo ni producto).
-3. Revisión en la página: empresas por verificar (BORRAR PARA y nota; razón social con «Buscar en el padrón de SUNAT»,
-   que corre `EXPORT/automatizacion/padron_ruc.py` en GitHub: workflow `expo_padron_ruc.yml`, con DATABASE_URL),
-   partidas sin clasificar y productos que van a «Resto» (equivalencias producto → fila del ESTAD). Cada corrección
-   vuelve a procesar toda la base.
-4. **ESTAD propuesto**: la tabla dinámica de las filas ok, fila por fila del último ESTAD de la región (por categoría al
-   grupo; dentro del grupo, al producto del mismo nombre o de la equivalencia; maderas sin fila propia a «Otros
-   acabados»; lo demás a «Resto»; tipo 3 a «Otras exportaciones»), contra el ESTAD cargado. «Pasar al ESTAD» lo guarda
-   como el ESTAD del mes y los cuadros lo usan. También destinos, aduanas y empresas del mes y del acumulado.
-
-5. **Resumen Export**: datos destacados del mes (producto estrella, principal destino y continente, cuántos países,
-   productos y empresas; con el año anterior en la base, nuevos mercados y el producto que más creció; récord mensual),
-   el borrador de los párrafos de la síntesis (mercados de destino y aduanas, como «El primero adquirió…; el segundo…»)
-   y las tablas de productos, destinos, continentes, aduanas y empresas del mes y de enero-mes
-   (`/v1/exportaciones/resumen`). La página no muestra el nombre SUNAT salvo en la nota «Fuente: SUNAT.» de los
-   cuadros de la síntesis.
-
-6. **Nombres comunes y clasificación** (exportaciones e importaciones, «Base mensual»):
-   - *Descripciones nuevas*: las del mes que no están en PROD_UNICOS (tomaron el nombre de su partida), agrupadas por
-     partida, con alerta si el nombre es genérico o la descripción no lo menciona, y un nombre sugerido (la descripción ya
-     asignada más parecida). Lo que se escribe queda en PROD_UNICOS para los meses siguientes. En importaciones: las
-     partidas cuyo producto es aún el texto del arancel.
-   - *Cambiar la clasificación de una partida* ya clasificada (tipo, categoría, nombre común; en importaciones, MANUAL).
-   - *Nombre común*: PROD_UNICOS (descripción exacta) siempre manda; si la descripción no está, los *términos de la DCOM*
-     (marcas y códigos comerciales investigados: COBES/CEBES 380 → manteca de palmiste, RBD 35 → manteca de palma, …,
-     con su fuente); si no, el nombre de la partida. Los términos se editan en la página y en el Excel de diccionarios.
-   - *Condiciones por DCOM*: una fila del ESTAD exige que la descripción lo diga; si no, va a Resto. Sin condiciones por
-     defecto (la de «PALMA» se retiró: hay mantecas de palmiste que no lo dicen).
-   - *Equivalencias* con «solo si la DCOM dice…».
-   - *Diccionarios en Excel*: se descargan (PARTIDA, PROD_UNICOS, EMPRESAS, PAISES, ADUANA, reglas, equivalencias,
-     condiciones; en importaciones PARTIDAS, CUODE, PROD_UNICOS, EMPRESAS, PAISES), se editan y se vuelven a subir: cada
-     hoja reemplaza su tabla y la base se reprocesa.
-
-Con SUNAT 2023 (X_202301-202312) la página llega a las mismas 24 696 filas ok que la hoja ORIGEN depurada a mano.
-
-### Importaciones (aduana de Iquitos): «Base mensual» y «Resumen Import»
-
-El flujo de ANUAL_PRO - IMPORTACIONES (proyecto) en la página (`sunat_impo.py`, base `impo-base`):
-1. Subir una vez el **ANUAL_PRO - IMPORTACIONES** (.xlsm o .xlsx): diccionarios PARTIDAS (con la tabla CUODE), UNICOS
-   (PAISES, EMPRESAS, PROD_UNICOS) y su hoja ORIGEN.
-2. Cada mes, la base tal como llega (**M_AAAAMM.xlsx**: aduana, ruc, partida, fob, flete, seguro, kilos, pais_adqui,
-   cuode, periodo…). **No hay limpieza**: entran todas las filas de la aduana de Iquitos (226); las de otra aduana se
-   marcan y no entran.
-3. Clasificación como la hoja ORIGEN: la partida manda si su FUENTE es MANUAL y tiene tipo; si no, el CUODE de la fila;
-   si no hay CUODE, la partida; si nada, «clasificar». CIF = FOB + flete + seguro; producto de la partida corregido
-   con PROD_UNICOS; empresa y país por código.
-4. **ESTAD propuesto** (Cuadro N° 16): por categoría, FOB redondeado a miles fila por fila (como el CUADRO 16), contra
-   el ESTAD cargado; «Pasar al ESTAD» lo guarda. Revisión: empresas sin razón social (padrón de RUC) y partidas sin
-   clasificar o sin nombre común (la categoría elegida queda como MANUAL).
-5. **Resumen Import**: datos destacados y el borrador de los párrafos de la síntesis («Las importaciones por la aduana
-   de Iquitos fueron de USD … millones en … provenientes de …; las compras correspondieron principalmente a …»).
-
-Con las bases 2024–2026 el total coincide con el ESTAD casi todos los meses; la clasificación por CUODE difiere del
-ESTAD antiguo, que ponía azúcar o aceite de soya en «Bienes no duraderos» (el CUODE los pone en «Materias para industria»).
-
-El antiguo scraper de Infotrade (EXPORT/*.ipynb) ya no se usa.
-
 ## Ejecución del presupuesto (fase 3)
 
 En Loreto, San Martín y Ucayali, sección **V. Ejecución del presupuesto**:
@@ -499,7 +392,7 @@ Todos piden el usuario y la contraseña (autenticación básica), salvo `/salud`
 | GET | `/v1/proyectos` | Proyectos detrás de las variaciones del último mes calculado |
 | POST | `/v1/proyectos/actualizar` | Lanza la consulta de proyectos en GitHub Actions |
 | GET | `/v1/contraste/ejecucion?departamento=&sector=` | Lo guardado en la página contra lo publicado por el MEF (vista anual, de los CONTROL del scraper) |
-| GET | `/v1/consulta?q=&departamento=&sector=` | Asistente flotante de la página (sin IA): responde con los cuadros del sector que nombra la pregunta o del de la página abierta: pesca, manufactura, empleo, exportaciones e importaciones (`app/asistente.py`); gasto e inversión pasan a la consulta fiscal |
+| GET | `/v1/consulta?q=&departamento=&sector=` | Asistente flotante de la página (sin IA): responde con los cuadros del sector que nombra la pregunta o del de la página abierta: pesca, manufactura y empleo (`app/asistente.py`); gasto e inversión pasan a la consulta fiscal |
 | GET | `/v1/fiscal/consulta?q=&departamento=&sector=` | Consulta fiscal (gasto e inversión): lee una pregunta en palabras sencillas con reglas fijas, sin IA, y responde con las cifras de los cuadros de ejecución (`app/fiscal/consulta.py`) |
 | POST | `/v1/bcrp/excel` | Excel de un cuadro de «Cuadros y gráficos BCRP» con el formato de la síntesis |
 | GET | `/v1/fiscal/archivos` | Excel de los notebooks fiscales guardados (procesamiento, variaciones, proyectos) |

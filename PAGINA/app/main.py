@@ -27,7 +27,6 @@ from starlette.background import BackgroundTask
 from . import archivos, asistente, bcrp_excel, carga, compartir, db
 from .drae import drae
 from .empleo import empleo
-from .exportaciones import expo_cuadros, sunat_expo, sunat_impo
 from .fiscal import consulta, controles, ejecucion, estad_fiscal, ipc, mef
 from .hidrologia import hidrologia
 from .manufactura import manufactura
@@ -95,7 +94,7 @@ class TrabajosPesados:
     demás, incluso abrir una pestaña, quedaba esperando) y podían agotar la memoria y reiniciar el servidor. Los que
     sobran esperan su turno hasta ESPERA_S segundos; después reciben un 503 legible («el servidor está ocupado»)."""
     MAX_PESADOS, ESPERA_S = 2, 90
-    _RUTAS = ("/v1/descargas", "/v1/cargas", "/v1/ejecucion/estad", "/v1/exportaciones/sunat/", "/v1/importaciones/base/", "/v1/hidrologia/reporte", "/v1/hidrologia/paquete",
+    _RUTAS = ("/v1/descargas", "/v1/cargas", "/v1/ejecucion/estad", "/v1/hidrologia/reporte", "/v1/hidrologia/paquete",
               "/v1/hidrologia/descargar", "/v1/bcrp/excel")
     _FORMATOS = re.compile(rb"(?:^|&)formato=(?:xlsx|csv|long|pptx|zip)(?:&|$)")
 
@@ -1039,9 +1038,7 @@ def _consulta_fiscal(inv, q, departamento, sector):
 MESES_NOMBRE = ejecucion.MESES
 _CUADRO_SECTOR = {"pesca": lambda d, per, comp: cuadro_pesca(d, per, comp, "json"),
                   "manu": lambda d, per, comp: cuadro_manufactura(d, per, "json"),
-                  "empleo": lambda d, per, comp: cuadro_empleo(d, per, "json"),
-                  "expo": lambda d, per, comp: cuadro_exportaciones(d, per, "expo", "json"),
-                  "impo": lambda d, per, comp: cuadro_exportaciones(d, per, "impo", "json")}
+                  "empleo": lambda d, per, comp: cuadro_empleo(d, per, "json")}
 
 
 @app.get("/v1/consulta", dependencies=[Depends(acceso)])
@@ -1197,185 +1194,10 @@ def cuadro_pesca(departamento: str = Query(..., pattern=r"^(16|22|25)$"), period
     return {"region": region, "cuadros": c}
 
 
-@app.get("/v1/cuadros/exportaciones", dependencies=[Depends(acceso)])
-def cuadro_exportaciones(departamento: str = Query(..., pattern=r"^(16|22|25)$"), periodo: str = Query("", pattern=r"^(\d{4}-\d{2})?$"),
-                         flujo: str = Query("expo", pattern="^(expo|impo)$"), formato: str = Query("json", pattern="^(json|xlsx)$")):
-    """Exportaciones (o importaciones de Loreto) desde el ESTAD: cuadro de la síntesis, anexo y gráficos."""
-    if flujo == "impo" and departamento != "16":
-        raise HTTPException(422, "Las importaciones (aduana de Iquitos) solo están en el ESTAD de Loreto.")
-    region = _ejecucion(departamento, periodo, "")
-    df = db.leer(f"{flujo}-estad", [departamento], [], "1990-01", "2100-12")
-    c = expo_cuadros.cuadros(departamento, df, periodo or None, flujo)
-    if c is None:
-        return {"region": region, "cuadros": None}
-    if formato == "xlsx":
-        return Response(expo_cuadros.excel(region, c), media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-                        headers=_adjunto(f"{'Exportaciones' if flujo == 'expo' else 'Importaciones'} {region} {c['periodo']}.xlsx"))
-    return {"region": region, "cuadros": c}
-
-
-# ── Base mensual de SUNAT (sunat_expo.py): revisión, correcciones y paso al ESTAD ──
-def _depto_expo(departamento):
-    if departamento not in sunat_expo.CORTO:
-        raise HTTPException(422, "departamento: 16, 22 o 25.")
-
-
 def _periodo_expo(periodo):
     if not _RE_PERIODO.match(periodo or ""):
         raise HTTPException(422, f"Periodo no válido: {periodo!r} (formato AAAA-MM).")
     return int(periodo[:4]), int(periodo[5:7])
-
-
-@app.get("/v1/exportaciones/sunat", dependencies=[Depends(acceso)])
-def sunat_revision(departamento: str, periodo: str = ""):
-    """Estado de la base de SUNAT de la región: filas por estado, empresas por verificar, partidas sin clasificar,
-    productos que van a «Resto», el ESTAD propuesto contra el cargado, y destinos, aduanas y empresas del mes."""
-    _depto_expo(departamento)
-    return _json({"revision": sunat_expo.revision(departamento, periodo or None)})
-
-
-# ── Importaciones por la aduana de Iquitos (sunat_impo.py): base mensual, revisión, paso al ESTAD y resumen ──
-def _json(x):
-    """A JSON: los números de numpy como números y los NaN (celdas vacías) como null."""
-    def limpio(v):
-        if isinstance(v, dict):
-            return {k: limpio(w) for k, w in v.items()}
-        if isinstance(v, (list, tuple)):
-            return [limpio(w) for w in v]
-        if hasattr(v, "item"):
-            v = v.item()
-        return None if isinstance(v, float) and v != v else v
-    return json.loads(json.dumps(limpio(x), default=str))
-
-
-@app.get("/v1/importaciones/base", dependencies=[Depends(acceso)])
-def impo_revision(periodo: str = ""):
-    return _json({"revision": sunat_impo.revision(periodo or None)})
-
-
-@app.post("/v1/importaciones/base/{tabla}", dependencies=[Depends(acceso)])
-def impo_corregir(tabla: str, cuerpo: dict = Body(...)):
-    """Correcciones: empresas (razón social) o partidas (categoría manual y nombre común). Luego se reprocesa la base."""
-    filas = cuerpo.get("filas")
-    if not isinstance(filas, list):
-        raise HTTPException(422, "Falta la lista «filas».")
-    # solo se reprocesan las filas que la corrección toca (los RUC o las partidas): antes, la base entera cada vez
-    if tabla == "empresas":
-        sunat_impo.actualizar_empresas(filas)
-        return {"filas": sunat_impo.reprocesar("RUC", [re.sub(r"\D", "", str(f.get("RUC") or "")) for f in filas]), "parcial": True}
-    if tabla == "partidas":
-        sunat_impo.actualizar_partidas(filas)
-        return {"filas": sunat_impo.reprocesar("PARTIDA", [re.sub(r"\D", "", str(f.get("PARTIDA") or "")).zfill(10) for f in filas]), "parcial": True}
-    if tabla == "nombres":
-        sunat_impo.asignar_nombres(filas)
-        originales = {f.get("original") for f in filas if f.get("original")}
-        part = sunat_impo.leer_tabla("partidas")
-        return {"filas": sunat_impo.reprocesar("PARTIDA", part.loc[part["PRODUCTO"].isin(originales), "PARTIDA"].astype(str)), "parcial": True}
-    raise HTTPException(404, f"No hay tabla {tabla!r}.")
-
-
-@app.post("/v1/importaciones/estad", dependencies=[Depends(acceso)])
-def impo_pasar(periodo: str):
-    a, m = _periodo_expo(periodo)
-    try:
-        return {"filas": sunat_impo.pasar_al_estad(a, m)}
-    except ValueError as e:
-        raise HTTPException(422, str(e))
-
-
-@app.get("/v1/importaciones/estad.xlsx", dependencies=[Depends(acceso)])
-def impo_propuesta_excel(periodo: str):
-    a, m = _periodo_expo(periodo)
-    return Response(sunat_impo.excel_propuesta(a, m), media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-                    headers=_adjunto(f"ESTAD propuesto importaciones {periodo}.xlsx"))
-
-
-@app.get("/v1/exportaciones/diccionarios.xlsx", dependencies=[Depends(acceso)])
-def expo_diccionarios():
-    """Los diccionarios de exportaciones (PARTIDA, PROD_UNICOS, EMPRESAS, PAISES, ADUANA, reglas, equivalencias y
-    condiciones) en un Excel para editarlos en bloque; se vuelve a subir en «Base mensual»."""
-    return Response(sunat_expo.diccionarios_excel(), media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-                    headers=_adjunto("Diccionarios exportaciones.xlsx"))
-
-
-@app.get("/v1/importaciones/diccionarios.xlsx", dependencies=[Depends(acceso)])
-def impo_diccionarios():
-    return Response(sunat_impo.diccionarios_excel(), media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-                    headers=_adjunto("Diccionarios importaciones.xlsx"))
-
-
-@app.get("/v1/importaciones/resumen", dependencies=[Depends(acceso)])
-def impo_resumen(periodo: str = ""):
-    return _json({"resumen": sunat_impo.resumen(periodo or None)})
-
-
-@app.get("/v1/exportaciones/resumen", dependencies=[Depends(acceso)])
-def sunat_resumen(departamento: str, periodo: str = ""):
-    """Resumen de la base de SUNAT para la síntesis: total, productos, destinos, aduanas y empresas del mes y de
-    enero-mes (filas ok), y el borrador de los párrafos de mercados y aduanas."""
-    _depto_expo(departamento)
-    return _json({"resumen": sunat_expo.resumen(departamento, periodo or None)})
-
-
-@app.post("/v1/exportaciones/sunat/{tabla}", dependencies=[Depends(acceso)])
-def sunat_corregir(tabla: str, cuerpo: dict = Body(...)):
-    """Correcciones de la revisión: empresas (BORRAR PARA, nota), partidas (tipo, categoría, producto), equivalencias
-    (producto -> fila del ESTAD) o reglas de limpieza (la lista completa). Luego se vuelve a procesar toda la base."""
-    filas = cuerpo.get("filas")
-    if not isinstance(filas, list):
-        raise HTTPException(422, "Falta la lista «filas».")
-    # solo se reprocesan las filas que la corrección toca (empresas, partidas, descripciones); el resto, toda la base
-    solo = None
-    try:
-        if tabla == "empresas":
-            sunat_expo.actualizar_empresas(filas)
-            solo = ("RUC", [re.sub(r"\D", "", str(f.get("RUC") or "")) for f in filas])
-        elif tabla == "partidas":
-            sunat_expo.actualizar_partidas(filas)
-            solo = ("PARTIDA", [re.sub(r"\D", "", str(f.get("PARTIDA") or "")).zfill(10) for f in filas])
-        elif tabla == "equivalencias":
-            sunat_expo.actualizar_equivalencias(filas)
-        elif tabla == "reglas":
-            sunat_expo.guardar_tabla("reglas", pd.DataFrame([f for f in filas if str(f.get("valor") or "").strip()], columns=sunat_expo.TABLAS["reglas"]))
-        elif tabla == "condiciones":
-            sunat_expo.guardar_tabla("condiciones", pd.DataFrame([f for f in filas if str(f.get("contiene") or "").strip()], columns=sunat_expo.TABLAS["condiciones"]))
-        elif tabla == "nombres":
-            sunat_expo.asignar_nombres(filas)
-            solo = ("DESCRIPCION", [d for f in filas if str(f.get("nombre") or "").strip() for d in (f.get("descripciones") or [])])
-        elif tabla == "unificar":
-            descs = []
-            for f in filas:
-                descs += sunat_expo.unificar(f.get("contiene"), f.get("nombre"))
-            solo = ("DESCRIPCION", descs)
-        elif tabla == "terminos":
-            sunat_expo.guardar_tabla("terminos", pd.DataFrame([f for f in filas if str(f.get("contiene") or "").strip() and str(f.get("nombre") or "").strip()],
-                                                              columns=sunat_expo.TABLAS["terminos"]))
-        else:
-            raise HTTPException(404, f"No hay tabla {tabla!r}.")
-    except ValueError as e:
-        raise HTTPException(422, str(e))
-    if solo is not None:
-        return {"filas": sunat_expo.reprocesar(*solo), "parcial": True}
-    return {"filas": sunat_expo.reprocesar()}
-
-
-@app.post("/v1/exportaciones/sunat-estad", dependencies=[Depends(acceso)])
-def sunat_pasar(departamento: str, periodo: str):
-    """Pasa el ESTAD propuesto (desde las filas ok de SUNAT) del mes a la base del ESTAD de la región."""
-    _depto_expo(departamento)
-    a, m = _periodo_expo(periodo)
-    try:
-        return {"filas": sunat_expo.pasar_al_estad(departamento, a, m)}
-    except ValueError as e:
-        raise HTTPException(422, str(e))
-
-
-@app.get("/v1/exportaciones/sunat-estad.xlsx", dependencies=[Depends(acceso)])
-def sunat_propuesta_excel(departamento: str, periodo: str):
-    _depto_expo(departamento)
-    a, m = _periodo_expo(periodo)
-    return Response(sunat_expo.excel_propuesta(departamento, a, m), media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-                    headers=_adjunto(f"ESTAD propuesto {sunat_expo.CORTO[departamento]} {periodo}.xlsx"))
 
 
 @app.get("/v1/variaciones", dependencies=[Depends(acceso)])
@@ -1454,30 +1276,6 @@ def fiscal_procesar():
     except (mef.ErrorGitHub, OSError) as e:
         raise HTTPException(502, str(e))
     return {"lanzado": True}
-
-
-@app.post("/v1/exportaciones/padron", dependencies=[Depends(acceso)])
-def expo_padron():
-    """Lanza en GitHub Actions la búsqueda de razón social de los RUC nuevos en el padrón reducido de SUNAT
-    (EXPORT/automatizacion/padron_ruc.py: baja el padrón, unos 300 MB, y completa la tabla de empresas)."""
-    if not mef.configurado():
-        raise HTTPException(503, "Falta el token de GitHub (variable GITHUB_ACCIONES_TOKEN en Render).")
-    try:
-        mef.lanzar(nombre="padron", inputs={})
-    except (mef.ErrorGitHub, OSError) as e:
-        raise HTTPException(502, str(e))
-    return {"lanzado": True, "pendientes": len(set(sunat_expo.pendientes_ruc()) | set(sunat_impo.pendientes_ruc()))}
-
-
-@app.get("/v1/exportaciones/padron", dependencies=[Depends(acceso)])
-def expo_padron_corridas():
-    corr = []
-    if mef.configurado():
-        try:
-            corr = mef.corridas(3, nombre="padron")
-        except (mef.ErrorGitHub, OSError):
-            corr = []
-    return {"configurado": mef.configurado(), "pendientes": sorted(set(sunat_expo.pendientes_ruc()) | set(sunat_impo.pendientes_ruc())), "corridas": corr}
 
 
 @app.get("/v1/ipc", dependencies=[Depends(acceso)])
