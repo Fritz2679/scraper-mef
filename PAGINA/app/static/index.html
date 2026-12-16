@@ -918,6 +918,7 @@
       ["Hidrocarburos y minería", /PETRO/], ["Manufactura", /MANUF/], ["Construcción", /CONSTRUC|CEMENT/], ["Transporte y comunicaciones", /TRANSPORTE/],
       ["Administración pública y defensa", /DEFENSA/], ["Turismo", /TURIS|ARRIBO|HOTEL/],
       ["Electricidad", /ENERG/], ["Empleo formal", /EMPLEO\s+FORMAL/], ["Inflación", /INFLAC|IGPC/]] },
+    // capítulo 2: se sigue reconociendo para no mezclar sus gráficos con «Otros», pero no se muestra
     { n: 2, t: "Sector externo", sec: [["Evolución de las exportaciones", /^XS\b|EXPORTAC/], ["Productos"], ["Mercados de destino"], ["Aduanas"], ["Empresas exportadoras"]] },
     { n: 3, t: "Sector fiscal", sec: [["Inversión pública", /INVER|^CUADROS (LOR|SM|UCA)|EJE\.? PIM|MUNICIPAL|PROYECTO/], ["Recaudación", /RECAUD/]] },
     { n: 4, t: "Sector financiero", sec: [["Crédito", /CRED(?!.*DOLAR)/], ["Depósitos", /DEPOSIT|^DEP\./], ["Dolarización", /DOLAR/], ["Morosidad e indicadores", /MORO|SSFF/],
@@ -955,6 +956,7 @@
     const D = window.DRAE, B = window.BCRP;
     const caps = [...DRAE_CAPS, { n: 6, t: "Otros", sec: [["Otros gráficos"]] }];
     d.graficos.forEach((g) => Object.assign(g, lugarDRAE(g)));
+    d.graficos = d.graficos.filter((g) => g.cap !== 2);              // el sector externo se quitó de la página (dic. 2026)
     const nOcultos = d.graficos.filter((g) => g.oculto).length, verOcultos = !!draeOcultos[grupo] && nOcultos > 0;
     d.graficos = d.graficos.filter((g) => !!g.oculto === verOcultos);   // a la vista, o solo los ocultos
     const cuenta = (n) => d.graficos.filter((g) => g.cap === n).length;
