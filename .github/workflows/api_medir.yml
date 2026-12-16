@@ -36,7 +36,7 @@ jobs:
               "/v1/cuadros/ejecucion?departamento=16&sector=gasto&anexos=true", "/v1/cuadros/ejecucion?departamento=16&sector=inversion&anexos=true",
               "/v1/variaciones?departamento=16", "/v1/proyectos?departamento=16",
               "/v1/contraste/ejecucion?departamento=16&sector=gasto", "/v1/contraste/ejecucion?departamento=16&sector=inversion",
-              "/v1/cuadros/manufactura?departamento=16", "/v1/cuadros/pesca?departamento=16",
+              "/v1/cuadros/manufactura?departamento=16",
               "/v1/cuadros/empleo?departamento=16",
               "/v1/empleo", "/v1/drae", "/v1/hidrologia",
               "/v1/compartir"]

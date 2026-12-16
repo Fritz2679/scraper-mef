@@ -50,7 +50,7 @@ def test_funcion_nivel_y_sin_datos(datos):
 def test_invitado_solo_lo_compartido():
     from app import compartir
     assert compartir.permitido({"lor": ["inversion"]}, "GET", "/v1/fiscal/consulta", {"q": "x"})[0]
-    assert not compartir.permitido({"lor": ["pesca"]}, "GET", "/v1/fiscal/consulta", {"q": "x"})[0]
+    assert not compartir.permitido({"lor": ["manu"]}, "GET", "/v1/fiscal/consulta", {"q": "x"})[0]
     # la pregunta puede pedir otra región: el endpoint la revisa con depto_ok
     assert compartir.depto_ok({"lor": ["inversion"]}, "inversion", "16") and not compartir.depto_ok({"lor": ["inversion"]}, "inversion", "22")
 

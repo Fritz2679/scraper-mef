@@ -16,7 +16,6 @@ NIVEL_MEF = {"E": "E: GOBIERNO NACIONAL", "R": "R: GOBIERNOS REGIONALES", "M": "
 NIVEL_PIM = {"E": "GOBIERNO NACIONAL", "R": "GOBIERNOS REGIONALES", "M": "GOBIERNOS LOCALES"}
 
 GRUPOS = {"inversion": "Inversión · genérica 2.6", "gasto": "Gasto total · todas las genéricas",
-          "pesca": "Pesca · DIREPRO, VBP a precios de 2007",
           "empleo": "Empleo · MTPE, Planilla Electrónica",
           "manufactura": "Manufactura · IVF de DIREPRO y empresas"}
 
@@ -80,20 +79,6 @@ BASES = {b.id: b for b in [
          [8, 6, 16, 22, 16, 12, 8, 40, 14, 14, 14, 8, 12, 80, 14, 10], departamentos=("16", "22", "25"),
          descripcion="Por departamento y nivel: las 5 funciones que más explican la variación de la inversión del mes contra el "
                      "mismo mes del año anterior y sus 5 proyectos con mayor devengado (Consulta Amigable, nivel proyecto)."),
-    # Pesca (PESCA/pesca.md): el LONG de cada región, con sus columnas; VBP en miles de soles de 2007
-    Base("pesca-loreto", "pesca", "Loreto · desembarque y peces ornamentales", "Pesca Loreto", "PESCA Loreto",
-         ["AÑO", "MES", "DEPARTAMENTO", "FUENTE", "ESTADO", "DESTINO", "ESPECIE", "ESPECIE_CORREGIDA", "ESPECIE_OK",
-          "ESPECIE_CUADRO", "UNIDAD", "VOLUMEN", "VBP"], [8, 6, 12, 26, 14, 28, 30, 30, 22, 20, 18, 12, 12],
-         valor="VBP", usa_niveles=False, departamentos=("16",), formato_valor="#,##0.000",
-         descripcion="DIREPRO Loreto: desembarque por estado y especie (t) y peces ornamentales por destino (miles de unidades)."),
-    Base("pesca-san-martin", "pesca", "San Martín · producción por origen y estado", "Pesca San Martín", "PESCA San Martín",
-         ["AÑO", "MES", "DEPARTAMENTO", "ORIGEN", "ESTADO", "ESTADO_OK", "ESPECIE", "ESPECIE_OK", "VOLUMEN", "VBP"],
-         [8, 6, 14, 20, 22, 14, 22, 18, 12, 12], valor="VBP", usa_niveles=False, departamentos=("22",), formato_valor="#,##0.000",
-         descripcion="DIREPRO San Martín: volumen (t) por origen, estado y especie; lo que llega de otros departamentos va como Otros."),
-    Base("pesca-ucayali", "pesca", "Ucayali · desembarque y peces ornamentales", "Pesca Ucayali", "PESCA Ucayali",
-         ["AÑO", "MES", "TIPO", "ESPECIES", "ESPECIES_CORREGIDO", "ESPECIES_OK", "VOLUMEN", "VBP"],
-         [8, 6, 14, 30, 30, 22, 12, 12], valor="VBP", usa_niveles=False, departamentos=("25",), formato_valor="#,##0.000",
-         descripcion="DIREPRO Ucayali: desembarque fresco, seco salado y total (t) y peces ornamentales (unidades)."),
     # Manufactura: índice de volumen físico manufacturero (IVFM) de cada región, por rama CIIU (PAGINA/app/manufactura.py)
     Base("manu-ivf", "manufactura", "Índice de volumen físico manufacturero por rama", "Manufactura", "MANUFACTURA",
          ["AÑO", "MES", "DEPARTAMENTO", "GRUPO", "CIIU", "RAMA", "PONDERACION", "INDICE"], [8, 6, 14, 26, 8, 44, 14, 12],

@@ -1,4 +1,4 @@
-"""Departamento de estudios BCRP-IQT: API para descargar las bases de los scrapers del MEF y de pesca (DIREPRO). Corre con `uvicorn app.main:app`."""
+"""Departamento de estudios BCRP-IQT: API para descargar las bases de los scrapers del MEF y de empleo, y los cuadros de la síntesis. Corre con `uvicorn app.main:app`."""
 import asyncio
 import io
 import json
@@ -30,7 +30,6 @@ from .empleo import empleo
 from .fiscal import consulta, controles, ejecucion, estad_fiscal, ipc, mef
 from .hidrologia import hidrologia
 from .manufactura import manufactura
-from .pesca import pesca_cuadros
 from .catalogo import BASES, DEPARTAMENTOS, GRUPOS, NIVELES
 
 app = FastAPI(title="Departamento de estudios BCRP-IQT", version="1.0", docs_url="/docs", redoc_url=None)
@@ -406,7 +405,7 @@ def descargas(base: str = "", departamento: str = "", nivel: str = "", desde: st
 
 @app.post("/v1/cargas", dependencies=[Depends(acceso)])
 def cargas(archivos_subidos: list[UploadFile] = File(..., alias="archivos")):
-    """Carga los CSV del scraper (sueltos o la carpeta Scrapeo/output en un .zip), PIM_Funcion.xlsx o los Excel de pesca.
+    """Carga los CSV del scraper (sueltos o la carpeta Scrapeo/output en un .zip), PIM_Funcion.xlsx, el IVFM, el empleo o las SERIES.
 
     Sin `async`: FastAPI la corre en un hilo aparte, así la página (y /salud) sigue respondiendo mientras se procesa una
     carga larga. Cada archivo va de la subida a un archivo temporal, sin copiarse entero en la memoria."""
@@ -1036,14 +1035,13 @@ def _consulta_fiscal(inv, q, departamento, sector):
 
 
 MESES_NOMBRE = ejecucion.MESES
-_CUADRO_SECTOR = {"pesca": lambda d, per, comp: cuadro_pesca(d, per, comp, "json"),
-                  "manu": lambda d, per, comp: cuadro_manufactura(d, per, "json"),
+_CUADRO_SECTOR = {"manu": lambda d, per, comp: cuadro_manufactura(d, per, "json"),
                   "empleo": lambda d, per, comp: cuadro_empleo(d, per, "json")}
 
 
 @app.get("/v1/consulta", dependencies=[Depends(acceso)])
 def consulta_sector(request: Request, q: str = Query("", max_length=300), departamento: str = Query("16", pattern=r"^\d{2}$"),
-                    sector: str = Query("", pattern="^(|pesca|hidro|manu|empleo|expo|impo|gasto|inversion)$")):
+                    sector: str = Query("", pattern="^(|manu|empleo|gasto|inversion)$")):
     """El asistente de la página, sin IA: responde con los cuadros del sector que nombra la pregunta o, si no nombra
     ninguno, del sector de la página abierta (departamento y sector). Gasto e inversión van a la consulta fiscal; el
     resto, a `asistente`. Un invitado solo recibe respuestas de lo que se le compartió."""
@@ -1093,9 +1091,8 @@ def consulta_sector(request: Request, q: str = Query("", max_length=300), depart
         if periodo > ultimo:
             return {"respuesta": None, "aviso": f"No hay datos de {que} de {MESES_NOMBRE[mes - 1].lower()} {anio} para {region}. El último mes con datos es {MESES_NOMBRE[ultimo % 100 - 1].lower()} {ultimo // 100}.",
                     "correcciones": corr, "sugerencias": sug}
-        comp = str(p["comparar"]) if sec == "pesca" and p["comparar"] and p["comparar"] < anio else ""
         try:
-            c = _CUADRO_SECTOR[sec](d, f"{anio}-{mes:02d}", comp).get("cuadros")
+            c = _CUADRO_SECTOR[sec](d, f"{anio}-{mes:02d}", "").get("cuadros")
         except (HTTPException, KeyError, ValueError):
             c = None
         if not c:
@@ -1150,7 +1147,7 @@ def consulta_sector(request: Request, q: str = Query("", max_length=300), depart
             if fx and fx.get("mes_a") is not None:
                 serie.append((f"{ejecucion.MESES_CORTOS[x % 100 - 1]} {x // 100}", fx))
     r = asistente.responder(p, sec, c, region, serie)
-    if p["comparar"] and sec != "pesca":
+    if p["comparar"]:
         r["parrafos"].append([{"t": f"Este cuadro compara siempre con el año anterior ({c['anio'] - 1}), no con {p['comparar']}."}])
     return {"respuesta": r, "correcciones": corr, "sugerencias": sug,
             "ir": {"departamento": d, "sector": sec, "periodo": c["periodo"], "comparar": str(c.get("comparar") or "")}}
@@ -1168,30 +1165,6 @@ def _sugerencias_sector(sector, departamento, inv):
 
 def _panel_muni(departamento):
     return ejecucion.panel_municipalidad(db.leer("inv-dev-municipalidad", [departamento], [], "1990-01", "2100-12"))
-
-
-_BASE_PESCA = {"16": "pesca-loreto", "22": "pesca-san-martin", "25": "pesca-ucayali"}
-
-
-@app.get("/v1/cuadros/pesca", dependencies=[Depends(acceso)])
-def cuadro_pesca(departamento: str = Query(..., pattern=r"^(16|22|25)$"), periodo: str = "", comparar: str = "",
-                 formato: str = Query("json", pattern="^(json|xlsx)$")):
-    """Producción pesquera de la región (VBP y volúmenes), mes y acumulado contra otro año, series del VBP y, en Loreto,
-    el Cuadro Nº 07."""
-    region = _ejecucion(departamento, periodo, comparar)
-    base_id = _BASE_PESCA[departamento]
-    df = db.leer(base_id, [departamento], [], "1990-01", "2100-12")
-    try:
-        c = pesca_cuadros.cuadros(base_id, df, periodo or None, comparar or None)
-    except ValueError as e:
-        raise HTTPException(422, str(e))
-    if c is None:
-        return {"region": region, "cuadros": None}
-    if formato == "xlsx":
-        return Response(pesca_cuadros.excel(region, c), media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-                        headers=_adjunto(f"Pesca {region} {c['periodo']} vs {c['comparar']}.xlsx"))
-    c.pop("_formato", None)
-    return {"region": region, "cuadros": c}
 
 
 def _periodo_expo(periodo):

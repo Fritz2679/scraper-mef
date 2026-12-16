@@ -1,7 +1,7 @@
 # Departamento de estudios BCRP-IQT · API
 
-API interna para descargar las bases que bajan los scrapers del MEF (Consulta Amigable) y las de **pesca** (DIREPRO de
-Loreto, San Martín y Ucayali). Una página permite marcar **bases, departamentos, nivel de gobierno y periodo** y
+API interna para descargar las bases que bajan los scrapers del MEF (Consulta Amigable) y del empleo formal (MTPE),
+y armar los cuadros de la síntesis de Loreto, San Martín y Ucayali. Una página permite marcar **bases, departamentos, nivel de gobierno y periodo** y
 descargar un Excel con una hoja por base, con el formato de `PIM_Funcion.xlsx`.
 
 ## Estado del proyecto
@@ -9,7 +9,6 @@ descargar un Excel con una hoja por base, con el formato de `PIM_Funcion.xlsx`.
 | Fase | Qué incluye | Estado |
 |---|---|---|
 | 1 | Página, descarga de las 7 bases del MEF (Excel, CSV o JSON), estado de la base de datos y carga de los archivos que genera el scraper de Colab | **lista** |
-| Pesca | Las 3 bases de pesca, cargadas con los Excel mensuales de las DIREPRO (o los LONG de los notebooks de `PESCA/`) | **lista** |
 | 2 | El scraper del MEF corre solo (GitHub Actions, día 2 de cada mes) o con el botón «Actualizar desde el MEF», y carga directo en la base de datos | **lista** |
 | Empleo | Base de empleo del MTPE (scraper en GitHub Actions, días 2 y 21, o botón «Actualizar empleo»), con el cuadro, el gráfico y el anexo de la síntesis por región | **lista** |
 | 3 | Ejecución del presupuesto: cuadros de gasto corriente e inversión (var. % real con el IPC de Lima, avance del PIM, comparación entre años), principales variaciones y proyectos (GitHub Actions tras el scraper) | **lista** |
@@ -22,7 +21,6 @@ scraper (o carga de una plantilla) → base de datos → descargas en Excel → 
 
 | Sección | Cuadros y anexos | Fuente (según los informes) | Cómo entra al API | Estado |
 |---|---|---|---|---|
-| Pesca | producción pesquera y VBP · Anexo 2 | DIREPRO Loreto, San Martín y Ucayali | **archivo mensual**: el Excel de cada DIREPRO se sube en la página (o el LONG de los notebooks de `PESCA/`) | **en el API** |
 | Empleo | trabajadores asalariados privados formales, por sector · Anexo | MTPE (PLAME y T-Registro) | scraper de `EMPLEO/` en GitHub Actions (o su Excel subido en la página) | **en el API**, con cuadro, gráfico y anexo |
 | Gasto corriente no financiero | por nivel, mes y acumulado, var. % real · Anexos de ejecución por nivel | MEF, Consulta Amigable | `Fiscal_Scraper` + API | **en el API** (fase 1) |
 | Inversión pública | por nivel, var. % real y avance del PIM · Anexos de inversión por nivel | MEF, Consulta Amigable | `Fiscal_Scraper` + API | **en el API** (fase 1) |
@@ -30,8 +28,9 @@ scraper (o carga de una plantilla) → base de datos → descargas en Excel → 
 Agropecuario, manufactura, despachos de cemento y crédito, depósitos y morosidad se quitaron de la página (noviembre
 2026): no se construyeron. El índice de cada región queda en I. Actividad productiva, II. Aspectos laborales,
 III. Ejecución del presupuesto, IV. Hidrología y V. Anexos. En diciembre de 2026 se quitaron también el Resumen
-ejecutivo (hechos de importancia y Cuadro 1) y el sector externo (exportaciones e importaciones: cuadros, base
-mensual de SUNAT, ESTAD de comercio y sus tablas en Neon).
+ejecutivo (hechos de importancia y Cuadro 1), el sector externo (exportaciones e importaciones: cuadros, base
+mensual de SUNAT, ESTAD de comercio y sus tablas en Neon) y la pesca (DIREPRO: cuadros, sus 3 bases y sus tablas en
+Neon). La actividad productiva queda solo con manufactura.
 
 **Arquitectura:** Render sirve la página y las descargas; Neon guarda los datos; los scrapers (MEF, SBS)
 corren en **GitHub Actions** y escriben directo en Neon; los archivos mensuales se suben en la página.
@@ -68,19 +67,6 @@ los cuadros y anexos del mes por región.
 | | `inv-pim-municipalidad` | PIM Municipalidades | `PIM Funcion.Municipalidad AAAA - ….csv` |
 | Gasto total | `gasto-dev-generica` | GASTO Genéricas | `DEV Generica.*`, con la 2.8 reemplazada por su desglose de `DEV Deuda.*` |
 | | `gasto-dev-fuente` | GASTO Fuentes | `DEV Fuente.*` |
-| Pesca | `pesca-loreto` | PESCA Loreto | Excel de DIREPRO Loreto (consumo: hojas `Desemb_*`; ornamentales: hoja `POR ESPECIES`) o `LOR_PESCA_LONG.xlsx` |
-| | `pesca-san-martin` | PESCA San Martín | `SMN_PESCA_AAAA-MM.xlsx` (el mes sale del nombre) o `SMN_PESCA_LONG.xlsx` |
-| | `pesca-ucayali` | PESCA Ucayali | `ESTADISTICA_PESQUERA_DIREPRO_UCA_….xlsx` (acumulado del año) o `UCA_PESCA_LONG.xlsx` |
-
-**Pesca** (detalle en `PESCA/pesca.md`; `app/pesca/pesca.py` repite la lógica de los notebooks de `PESCA/`):
-- Cada base tiene las columnas del LONG de su región, con el VBP en miles de soles de 2007 (`#,##0.000` en el Excel).
-  No usan el nivel de gobierno y solo tienen datos de su departamento.
-- Los Excel se reconocen por sus hojas. Un crudo se convierte al LONG al subirlo; si en la misma carga viene también el
-  LONG con ese periodo, gana el crudo.
-- San Martín y Ucayali clasifican las especies con lo que ya está en la base de datos (o con el LONG que se sube junto).
-  Por eso, **la primera vez hay que subir sus LONG históricos**; una especie que no estaba se avisa.
-- Loreto reemplaza el consumo y los ornamentales por separado: subir uno no borra el otro.
-- Ucayali llega con los 12 meses del año: los meses en cero después del último con datos no se guardan.
 
 ## Costos: solo el plan Starter de Render (~US$ 7 al mes)
 
@@ -189,8 +175,6 @@ Endpoints: `GET /v1/mef/archivos`, `POST /v1/mef/archivos/actualizar?archivo=…
 La página guarda todo en su base de datos y usa GitHub Actions solo para lo que necesita un servidor aparte (los
 scrapers del MEF y de empleo, los notebooks fiscales). Drive ya no hace falta:
 
-- **Pesca:** el Excel que manda cada DIREPRO (o el LONG / la base histórica) se sube en la página: pestaña
-  «Actualizar» del sector pesca de cada región, o «Las tres regiones → Subir archivos». Queda guardado en la base.
 - **IPC de Lima:** se trae solo del BCRP (al abrir los cuadros de ejecución si le falta el mes anterior, a lo más una
   vez al día, y antes de cada procesamiento fiscal). Si el BCRP no responde, se sube `IPC.xlsx` en la página.
 - **Notebooks fiscales:** sus Excel quedan en la pestaña «Archivos» (ver Ejecución del presupuesto).
@@ -221,21 +205,6 @@ scraper (una hoja `AÑO, MES, REGIÓN, ACTIVIDAD_ECONOMICA, EMPLEO`, ordenada po
 mismo nombre de archivo), de una región, de varias o de las 26. Botones de grupo: Sucursal Iquitos, Oriente, Norte,
 Centro, Sur y Lima y Callao (`GRUPOS_REGIONES` en `app/empleo/empleo.py`); solo marcan casillas, así que se puede combinar
 cualquier región. Para tener las 26, el scraper debe correr con «Todas las regiones».
-
-## Cuadros de pesca
-
-En cada región, Sector pesca → Cuadros:
-- indicadores del VBP y del volumen del mes y del acumulado;
-- producción pesquera: VBP (miles de soles de 2007) y volúmenes por estado, especie y origen, del mes y del Ene.-Mes
-  contra el año que se elija;
-- gráficos: VBP mes a mes de los dos años y su variación interanual;
-- con los formatos de la sucursal («Formato Cuadros …» de cada región):
-  - «Producción pesquera» de la síntesis (mes y Ene.-Mes, y la fila SECTOR PESCA con la variación del VBP);
-  - el Cuadro Nº 07 mes a mes con el total de cada año (en la página, los dos años comparados; en el Excel, toda la
-    historia);
-- las bases históricas de la sucursal (hojas `PESCA_SMN`, 2006-2022, y `PESCA_UCA`, 2010-2025) se suben en «Subir
-  archivos»: se llevan al formato del LONG (mes a número, VBP a precios de 2007, nombres del crudo);
-- descarga en Excel (`app/pesca/pesca_cuadros.py`).
 
 ## Ejecución del presupuesto (fase 3)
 
@@ -312,7 +281,7 @@ Cada fila se reconoce por su etiqueta (`concepto`), porque cada región ordena y
 
 ## Cuadros y gráficos BCRP
 
-En cada sector con cuadros (pesca, empleo, gasto corriente e inversión pública) la pestaña **«Cuadros y
+En cada sector con cuadros (manufactura, empleo, gasto corriente e inversión pública) la pestaña **«Cuadros y
 gráficos BCRP»** arma los cuadros, gráficos y anexos de la síntesis con su formato (tomado de las síntesis de junio
 2026): Arial, filetes horizontales, miles con espacio y decimales con coma, notas de fuente y elaboración; los gráficos,
 barras celestes con borde azul y el mismo mes de cada año en blanco («J.24 J A S … J.25»); los anexos, horizontales,
@@ -380,19 +349,18 @@ Todos piden el usuario y la contraseña (autenticación básica), salvo `/salud`
 | GET | `/v1/estado` | Por base: filas, departamentos y periodo cargado; última carga |
 | GET | `/v1/descargas/vista-previa` | Primeras filas y conteo de lo que se descargaría |
 | GET | `/v1/descargas` | El archivo: `formato=xlsx` (una hoja por base), `csv` (un `.zip` si son varias) o `json` (paginado) |
-| POST | `/v1/cargas` | Sube CSV del scraper, el `.zip` de `Scrapeo/output`, `PIM_Funcion.xlsx`, los Excel de pesca o el de empleo |
+| POST | `/v1/cargas` | Sube CSV del scraper, el `.zip` de `Scrapeo/output`, `PIM_Funcion.xlsx`, el IVFM, el Excel de empleo o las SERIES |
 | GET | `/v1/mef` | Si el botón del MEF está configurado y las últimas corridas del scraper en GitHub |
 | POST | `/v1/mef/actualizar` | Lanza el scraper del MEF en GitHub Actions (`desde`, `hasta` AAAA-MM opcionales; `prueba=true`) |
 | GET | `/v1/empleo` | Si el botón de empleo está configurado y las últimas corridas de su scraper |
 | POST | `/v1/empleo/actualizar` | Lanza el scraper de empleo (`regiones=LOR,SMN,UCA` o `TODAS`) |
 | GET | `/v1/descargas/empleo` | Empleo en el formato LONG del scraper, una hoja (`regiones=Loreto,San Martín` o `todas`; `desde`, `hasta` opcionales; `formato=xlsx`, `csv` o `json`) |
-| GET | `/v1/cuadros/pesca` | Producción pesquera de Loreto, San Martín o Ucayali (`departamento=16/22/25`, `periodo`, `comparar`, `formato`); en Loreto, también el Cuadro Nº 07 |
 | GET | `/v1/cuadros/ejecucion` | Gasto corriente (`sector=gasto`) o inversión (`sector=inversion`) de un departamento: `periodo`, `comparar` (año), `formato=json` o `xlsx` |
 | GET | `/v1/variaciones` | Principales variaciones de la inversión (`departamento`, `periodo`, `comparar`) |
 | GET | `/v1/proyectos` | Proyectos detrás de las variaciones del último mes calculado |
 | POST | `/v1/proyectos/actualizar` | Lanza la consulta de proyectos en GitHub Actions |
 | GET | `/v1/contraste/ejecucion?departamento=&sector=` | Lo guardado en la página contra lo publicado por el MEF (vista anual, de los CONTROL del scraper) |
-| GET | `/v1/consulta?q=&departamento=&sector=` | Asistente flotante de la página (sin IA): responde con los cuadros del sector que nombra la pregunta o del de la página abierta: pesca, manufactura y empleo (`app/asistente.py`); gasto e inversión pasan a la consulta fiscal |
+| GET | `/v1/consulta?q=&departamento=&sector=` | Asistente flotante de la página (sin IA): responde con los cuadros del sector que nombra la pregunta o del de la página abierta: manufactura y empleo (`app/asistente.py`); gasto e inversión pasan a la consulta fiscal |
 | GET | `/v1/fiscal/consulta?q=&departamento=&sector=` | Consulta fiscal (gasto e inversión): lee una pregunta en palabras sencillas con reglas fijas, sin IA, y responde con las cifras de los cuadros de ejecución (`app/fiscal/consulta.py`) |
 | POST | `/v1/bcrp/excel` | Excel de un cuadro de «Cuadros y gráficos BCRP» con el formato de la síntesis |
 | GET | `/v1/fiscal/archivos` | Excel de los notebooks fiscales guardados (procesamiento, variaciones, proyectos) |
