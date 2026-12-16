@@ -1019,8 +1019,8 @@ def _consulta_fiscal(inv, q, departamento, sector):
                 "ir": {"departamento": d, "sector": sec, "periodo": c["periodo"], "comparar": str(c["comparar"]), "nivel": c["nivel"] or ""}}
     v = ejecucion.variaciones(panel, _panel_muni(d), c["periodo"], str(c["comparar"])) if p["tema"] == "variaciones" else None
     serie = None
-    if p["ultimos"] and p["tema"] is None:
-        # «los últimos N meses»: el cuadro de cada mes (con su comparación con el mismo mes del año anterior)
+    if p["ultimos"] and p["tema"] in (None, "niveles"):
+        # «los últimos N meses» (en total o por nivel): el cuadro de cada mes (con su comparación con el mismo mes del año anterior)
         meses = [x for x in hay if x <= periodo][-p["ultimos"]:]
         serie = []
         for x in meses:
