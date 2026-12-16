@@ -8,7 +8,6 @@ scraper-mef/
 │   ├── app/                    servidor: núcleo (main, db, catalogo, carga…) y un subpaquete por sector
 │   │   ├── fiscal/                 ejecución del presupuesto, contraste con el MEF, ESTAD fiscal e IPC
 │   │   ├── pesca/                  pesca (DIREPRO)
-│   │   ├── exportaciones/          exportaciones e importaciones (SUNAT, Infotrade)
 │   │   ├── empleo/                 empleo formal (MTPE)
 │   │   ├── hidrologia/             ríos (SENAMHI) y reporte de situación hídrica
 │   │   ├── manufactura/            índice de volumen físico manufacturero
@@ -19,7 +18,6 @@ scraper-mef/
 │
 ├── FISCAL/                 notebooks y automatización del MEF (Consulta Amigable)
 ├── PESCA/                  notebooks de pesca y sus scripts
-├── EXPORT/                 notebooks de exportaciones, arancel y padrón RUC
 ├── EMPLEO/                 scraper del empleo formal (MTPE)
 ├── HIDROLOGIA/             notebook del SENAMHI y herramienta de Power BI
 │

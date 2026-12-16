@@ -1,7 +1,7 @@
 """Solo lectura: cuánto pesa una tabla de Neon por columna, y cómo se reparten sus filas (por departamento, año y,
 si existe, por la columna ESTADO). Lo corre el flujo «Neon · revisar una tabla».
 
-    DATABASE_URL=postgresql://…  python neon_revisar_tabla.py base_expo_sunat
+    DATABASE_URL=postgresql://…  python neon_revisar_tabla.py base_inv_dev_municipalidad
 """
 import os
 import re

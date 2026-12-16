@@ -7,7 +7,7 @@ on:
   workflow_dispatch:
     inputs:
       tabla:
-        description: "Nombre de la tabla (p. ej. base_expo_sunat)"
+        description: "Nombre de la tabla (p. ej. base_inv_dev_municipalidad)"
         required: true
 
 permissions:

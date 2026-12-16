@@ -23,7 +23,6 @@ import pandas as pd
 from . import db
 from .drae import drae
 from .empleo import empleo
-from .exportaciones import exportaciones, sunat_expo, sunat_impo
 from .fiscal import controles, estad_fiscal, ipc
 from .manufactura import manufactura
 from .pesca import pesca
@@ -159,16 +158,13 @@ def leer_archivos(raiz):
     raiz = Path(raiz)
     por_bloque, avisos = {}, []
     huecos = []
-    pim, pim_muni, de_pesca, de_empleo, de_estad, de_sunat, de_impo = [], [], [], [], [], [], []
+    pim, pim_muni, de_pesca, de_empleo = [], [], [], []
     de_manu = []
     for n_archivo, ruta in enumerate(sorted(raiz.rglob("*"))):
         if not ruta.is_file() or ruta.name.startswith(("CONTROL", "LOG", ".")):
             continue
         if ruta.name.startswith("HUECOS") and ruta.suffix.lower() == ".csv":
             huecos.append(pd.read_csv(ruta, encoding="utf-8-sig", dtype=str))
-            continue
-        if ruta.suffix.lower() == ".xlsm" and sunat_impo.es_anual_pro(ruta):   # ANUAL_PRO - IMPORTACIONES (con macros)
-            de_impo.append((n_archivo, ruta, "anual"))
             continue
         if ruta.suffix.lower() == ".xlsx" and drae.depto_de(ruta.name):   # SERIES o libro del DRAE de un departamento: Gráficos DRAE
             try:
@@ -178,36 +174,9 @@ def leer_archivos(raiz):
                 avisos.append(f"{ruta.name}: no se pudieron leer los gráficos ({e}); se ignoró.")
             continue
         if ruta.suffix.lower() == ".xlsx":
-            estad = exportaciones.reconocer(ruta)          # ESTADLO / ESTADSMN / ESTADUCA (exportaciones e importaciones)
-            fiscal = estad_fiscal.cargar_libro(ruta, ruta.name)   # y sus hojas de gasto e inversión (Ejecución → ESTAD)
+            fiscal = estad_fiscal.cargar_libro(ruta, ruta.name)   # ESTADLO / ESTADSMN / ESTADUCA: hojas de gasto e inversión
             avisos += fiscal
-            if estad:
-                de_estad.append((n_archivo, ruta, estad))
-                continue
             if fiscal:
-                continue
-            if sunat_expo.es_diccionario(ruta):            # diccionarios de exportaciones editados en Excel
-                avisos += [f"{ruta.name}: {a}" for a in sunat_expo.cargar_diccionario_excel(ruta)]
-                avisos.append(f"Exportaciones: base mensual reprocesada ({sunat_expo.reprocesar()} filas).")
-                continue
-            if sunat_impo.es_diccionario(ruta):            # diccionarios de importaciones editados en Excel
-                avisos += [f"{ruta.name}: {a}" for a in sunat_impo.cargar_diccionario_excel(ruta)]
-                avisos.append(f"Importaciones: base mensual reprocesada ({sunat_impo.reprocesar()} filas).")
-                continue
-            if sunat_expo.es_anual_pro(ruta):              # ANUAL_PRO: diccionarios (UNICOS, PARTIDA) y su hoja ORIGEN
-                de_sunat.append((n_archivo, ruta, "anual"))
-                continue
-            if sunat_impo.es_anual_pro(ruta):              # ANUAL_PRO - IMPORTACIONES
-                de_impo.append((n_archivo, ruta, "anual"))
-                continue
-            if sunat_impo.es_base(ruta):                   # base mensual de importaciones (M_AAAAMM.xlsx)
-                de_impo.append((n_archivo, ruta, "base"))
-                continue
-            if sunat_expo.es_depurada(ruta):               # base de exportaciones depurada y clasificada por el usuario
-                de_sunat.append((n_archivo, ruta, "depurada"))
-                continue
-            if sunat_expo.es_sunat(ruta):                  # base mensual de SUNAT (X_AAAAMM.xlsx)
-                de_sunat.append((n_archivo, ruta, "sunat"))
                 continue
             if manufactura.reconocer(ruta):               # IVFM de una región (índice de volumen físico manufacturero)
                 de_manu.append((n_archivo, ruta))
@@ -294,24 +263,6 @@ def leer_archivos(raiz):
         if not df.empty:
             bases["manu-ivf"] = df
         avisos += avisos_manu
-    if de_estad:
-        del_estad, avisos_estad = exportaciones.leer(de_estad)
-        bases.update(del_estad)
-        avisos += avisos_estad
-    if de_sunat:
-        # el ESTAD de la misma carga va primero: la base de SUNAT se ubica en sus filas
-        for b in ("expo-estad",):
-            if b in bases and bases[b] is not None:
-                db.guardar(b, bases[b].copy())
-        de_la_sunat, avisos_sunat = sunat_expo.leer(de_sunat)
-        bases.update(de_la_sunat)
-        avisos += avisos_sunat
-    if de_impo:
-        if bases.get("impo-estad") is not None:
-            db.guardar("impo-estad", bases["impo-estad"].copy())
-        de_la_impo, avisos_impo = sunat_impo.leer(de_impo)
-        bases.update(de_la_impo)
-        avisos += avisos_impo
     if de_pesca:
         de_la_pesca, avisos_pesca = pesca.leer(de_pesca, db.leer_todo)
         bases.update(de_la_pesca)
@@ -335,42 +286,6 @@ def leer_archivos(raiz):
                           ("se usó el crudo (gana al LONG) o, entre crudos, el último." if b.grupo == "pesca" else "se usó el último."))
             bases[base_id] = df[df["_archivo"] == ultimo]
     return {k: v for k, v in bases.items() if v is not None}, avisos
-
-
-def _depurada_al_estad(df):
-    """Los meses del ANUAL_PRO o de una base depurada pasan solos al ESTAD de su región (los cuadros salen de ahí).
-    Base depurada: todos sus meses. ANUAL_PRO: los meses que aún no están en el ESTAD y su último mes si es el más reciente
-    del ESTAD (el mes en curso, corregido); un mes anterior que ya está en el ESTAD no se reemplaza (puede ser una cifra ya
-    publicada, p. ej. al subir el ANUAL_PRO de un año pasado): si difiere, se avisa."""
-    if "_al_estad" not in df.columns:
-        return []
-    avisos, df = [], df[df["_al_estad"] != ""]
-    ultimo = {d: max(zip(g["_anio"], g["_mes"])) for d, g in df[df["_al_estad"] == "anual"].groupby("_depto")}
-    en_estad = {d: sunat_expo.ultimo_estad(d) for d in ultimo}
-    meses = sorted({(str(d), int(a), int(m), t) for d, a, m, t in zip(df["_depto"], df["_anio"], df["_mes"], df["_al_estad"])})
-    for d, a, m in sorted({(d, a, m) for d, a, m, _ in meses}):
-        nombre = f"Exportaciones {sunat_expo.NOMBRE[d]} {a}-{m:02d}"
-        solo_anual = all(t == "anual" for dd, aa, mm, t in meses if (dd, aa, mm) == (d, a, m))
-        es_vigente = (a, m) == tuple(int(x) for x in ultimo.get(d, (0, 0))) and (en_estad.get(d) is None or (a, m) >= en_estad[d])
-        if solo_anual and not es_vigente:
-            p = sunat_expo.propuesta(d, a, m)
-            if p is None:
-                avisos.append(f"{nombre}: no pasó al ESTAD (primero sube el ESTAD de la región).")
-                continue
-            if p["hay_estad"]:
-                difieren = [f for f in p["filas"] if f["dif"] is not None and abs(f["dif"]) >= 1]
-                if difieren:
-                    tot = next((f for f in p["filas"] if f["nivel"] == "total"), {})
-                    avisos.append(f"{nombre}: ya estaba en el ESTAD y el ANUAL_PRO difiere en {len(difieren)} filas (total "
-                                  f"{tot.get('sunat', 0):,.0f} vs {tot.get('estad') or 0:,.0f} mil US$); no se reemplazó. Si corresponde, "
-                                  "usa «Volver a pasar al ESTAD» en «Base mensual».".replace(",", " "))
-                continue
-        try:
-            n = sunat_expo.pasar_al_estad(d, a, m)
-            avisos.append(f"{nombre}: pasó al ESTAD ({n} filas); los cuadros ya lo usan.")
-        except ValueError as e:
-            avisos.append(f"{nombre}: no pasó al ESTAD ({e})")
-    return avisos
 
 
 def cargar(origen, archivos, excluir=()):
@@ -415,8 +330,6 @@ def cargar(origen, archivos, excluir=()):
         filas = db.guardar(base_id, df)
         resumen["bases"][base_id] = {"filas": filas, "departamentos": sorted(df["_depto"].unique().tolist()),
                                      "periodos": sorted({f"{a}" if m == 0 else f"{a}-{m:02d}" for a, m in zip(df["_anio"], df["_mes"])})}
-    if "expo-sunat" in bases:
-        resumen["avisos"] += _depurada_al_estad(bases["expo-sunat"])
     if not bases and not avisos_ipc and not n_ctl and not any("gráficos DRAE guardados" in x for x in resumen["avisos"]):
         resumen["avisos"].append("No se encontró ningún archivo de los scrapers, de pesca ni de empleo en lo que subiste.")
     db.registrar_carga(origen, resumen)

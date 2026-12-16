@@ -76,8 +76,6 @@ def test_frases_de_gasto_e_inversion(frase, pagina, esperado):
 
 # frase -> sector que debe entender el asistente
 SECTORES = [
-    ("cuanto se exportó", "expo"), ("cuánto exportamos en octubre", "expo"), ("esportasiones de loreto", "expo"),
-    ("expo del mes", "expo"), ("cuanto se importó", "impo"), ("importasiones", "impo"),
     ("cuanto se pescó", "pesca"), ("pescado en marzo", "pesca"), ("peses ornamentales", "pesca"),
     ("como va la manufactura", "manu"), ("manufatura primaria", "manu"), ("las fabricas", "manu"),
     ("cuantos trabajadores hay", "empleo"), ("como esta la chamba", "empleo"), ("enpleo formal", "empleo"),

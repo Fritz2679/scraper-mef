@@ -83,11 +83,6 @@
       lead: "Índice de volumen físico manufacturero por rama CIIU: cuadro de la síntesis (mes y enero-mes, var. %, contribución y estructura) y la variación de la manufactura no primaria, calculados del IVFM sin copias a mano." },
     empleo: { t: "Empleo", fuente: "MTPE, Planilla Electrónica (PLAME y T-Registro)", entra: "Scraper del MTPE los días 2 y 21, o subiendo el Excel", bases: () => ["empleo"], actualizar: "empleo",
       lead: "Trabajadores asalariados privados formales: el total de la región por mes y, desde la base por sectores, el detalle por rama de actividad.", cuadros: "empleo" },
-    expo: { t: "Exportaciones", fuente: "ESTAD de la región (miles de US$)", entra: "ANUAL_PRO actualizado en «Base mensual» (pasa solo al ESTAD)", bases: () => ["expo-estad"], sinActualizar: true,
-      lead: "Exportaciones tradicionales y no tradicionales por grupo de productos (FOB), desde el ESTAD: cuadro de la síntesis, anexo, variación anual y principales productos. En «Base mensual» se sube el ANUAL_PRO actualizado (con su hoja ORIGEN y los diccionarios) y el mes pasa solo al ESTAD; «Resumen Export» trae los datos destacados y el borrador de la síntesis.", cuadros: "exportaciones", extra: ["Base mensual", "Resumen Export"] },
-    impo: { t: "Importaciones", fuente: "ESTAD de Loreto, aduana de Iquitos (miles de US$)", entra: "Base mensual del mes → «Pasar al ESTAD»", bases: () => ["impo-estad"], sinActualizar: true,
-      lead: "Importaciones por la aduana de Iquitos según uso o destino económico (FOB): Cuadro N° 16 y anexo. En «Base mensual» se clasifica la base del mes (CUODE) y arma el ESTAD; «Resumen Import» trae los datos destacados y el borrador de la síntesis.",
-      cuadros: "importaciones", extra: ["Resumen Import", "Base mensual"] },
     gasto: { t: "Gasto corriente no financiero", fuente: "MEF, Consulta Amigable", entra: "Scraper del MEF el día 2 de cada mes, o con el botón", bases: () => GASTO, actualizar: "mef",
       lead: "Gasto corriente no financiero por nivel de gobierno y genérica, mes y acumulado, con variación real y comparación entre años.", cuadros: "ejecucion", extra: ["ESTAD", "Contraste", "Archivos"] },
     inversion: { t: "Inversión pública", fuente: "MEF, Consulta Amigable", entra: "Scraper del MEF el día 2 de cada mes, o con el botón", bases: () => INV, actualizar: "mef",
@@ -96,27 +91,27 @@
       lead: "Los gráficos de las SERIES del departamento (los del DRAE), con sus datos y la paleta del Seminario de Periodistas: listos para copiar o descargar en SVG o PNG." },
     hidrologia: { t: "Hidrología", fuente: "SENAMHI, Monitoreo Hidrológico (nivel y caudal de los ríos)", entra: "Recolector en el navegador (SENAMHI no responde a servidores) y subir el archivo en «Actualizar»", cuadros: "hidrologia",
       lead: "Nivel y caudal diario de los ríos de la región: el hidrograma de SENAMHI (año hidrológico, año anterior, promedio histórico y umbrales de alerta) y la descarga de todos los datos del scraper." },
-    anexos: { t: "Anexos", fuente: "Todos los sectores", entra: "Se generan solos con los datos de cada sector", bases: (r) => ["gasto-dev-generica", "inv-dev-funcion", "empleo", "expo-estad", r.pesca],
+    anexos: { t: "Anexos", fuente: "Todos los sectores", entra: "Se generan solos con los datos de cada sector", bases: (r) => ["gasto-dev-generica", "inv-dev-funcion", "empleo", r.pesca],
       lead: "Cuadros estadísticos del final del informe, uno por sector, con el formato de la síntesis: listos para copiar o descargar.", cuadros: "anexos" },
   };
   const cap = (titulo, items) => ({ titulo, items });
-  const V = "IV. Ejecución del presupuesto de gastos del Gobierno General";
+  const V = "III. Ejecución del presupuesto de gastos del Gobierno General";
   const comunes = [cap("II. Aspectos laborales", ["empleo"]), cap(V, ["gasto", "inversion"])];
   const GRUPOS = {
-    lor: { indice: [cap("I. Actividad productiva", ["pesca", "manu"]), comunes[0], cap("III. Sector externo", ["expo", "impo"]), comunes[1], { id: "hidrologia", num: "V" }, { id: "anexos", num: "VI" }, { id: "drae" }] },
-    smn: { indice: [cap("I. Actividad productiva", ["pesca", "manu"]), comunes[0], cap("III. Sector externo", ["expo"]), comunes[1], { id: "hidrologia", num: "V" }, { id: "anexos", num: "VI" }, { id: "drae" }] },
-    uca: { indice: [cap("I. Actividad productiva", ["pesca", "manu"]), comunes[0], cap("III. Sector externo", ["expo"]), comunes[1], { id: "hidrologia", num: "V" }, { id: "anexos", num: "VI" }, { id: "drae" }] },
+    lor: { indice: [cap("I. Actividad productiva", ["pesca", "manu"]), comunes[0], comunes[1], { id: "hidrologia", num: "IV" }, { id: "anexos", num: "V" }, { id: "drae" }] },
+    smn: { indice: [cap("I. Actividad productiva", ["pesca", "manu"]), comunes[0], comunes[1], { id: "hidrologia", num: "IV" }, { id: "anexos", num: "V" }, { id: "drae" }] },
+    uca: { indice: [cap("I. Actividad productiva", ["pesca", "manu"]), comunes[0], comunes[1], { id: "hidrologia", num: "IV" }, { id: "anexos", num: "V" }, { id: "drae" }] },
     tres: { comun: true, indice: [{ id: "panorama" }, { id: "guia" }, cap("Empleo", ["empleo-total", "empleo-sectores", "empleo-long"]), cap("MEF", ["mef-archivos", "bases-mef"]), cap("Comparar regiones", ["bases"]), cap("Hidrología", ["hidro-peru"]), cap("Actualización", ["act-mef", "act-empleo", "act-archivos"]), cap("Administración", ["estado", "compartir", "parametros"])] },
   };
   const C = { "hidro-peru": "Ríos del Perú (SENAMHI)", panorama: "Panorama de las tres regiones", guia: "Guía de uso", "mef-archivos": "MEF · 3 archivos", "bases-mef": "MEF · 25 departamentos", "empleo-total": "Empleo · total por región", "empleo-sectores": "Empleo · por sectores", "empleo-long": "Empleo · LONG por región", bases: "Bases comparativas", "act-mef": "Scraper del MEF",
               "act-empleo": "Scraper de empleo", "act-archivos": "Subir archivos", estado: "Estado de la base de datos", compartir: "Compartir la página", parametros: "Parámetros" };
-  const CORTO = { [V]: "IV. Ejecución del presupuesto" };
+  const CORTO = { [V]: "III. Ejecución del presupuesto" };
   const NACIONAL = ["inv-dev-funcion", "inv-dev-municipalidad", "inv-pim-funcion", "inv-pim-municipalidad"];   // bases con los 25 departamentos
 
   let CAT = null, ESTADO = null, MESES = [], grupo = "lor", id = "pesca", INVITADO = null;
   // lo que un invitado puede ver: de cada pestaña, los sectores que se le dieron (el servidor lo hace cumplir; esto solo oculta lo demás)
   const PAGINAS_PERU = { "hidro-peru": ["hidro-peru"], empleo: ["empleo-total", "empleo-sectores", "empleo-long"], mef: ["mef-archivos", "bases-mef"], bases: ["bases"] };
-  const TABS_DE_EQUIPO = ["Actualizar", "Archivos", "Base mensual", "Resumen Export", "Resumen Import", "Contraste"];
+  const TABS_DE_EQUIPO = ["Actualizar", "Archivos", "Contraste"];
   // a un invitado no se le muestra la numeración de los capítulos (I, V…): con capítulos ocultos, los saltos harían pensar que falta algo
   const sinNumero = (t) => String(t).replace(/^[IVX]+\.\s*/, "");
   function restringir(acceso) {
@@ -562,175 +557,6 @@
     } catch (e) { caja.innerHTML = `<div class="err-box"><b>No se pudieron armar los cuadros</b><span>${esc(e.message)}</span></div>`; }
   }
 
-  // ── Exportaciones (e importaciones de Loreto), desde el ESTAD ──
-  async function cuadrosExpo(r, caja, flujo) {
-    const clave = `ex-${flujo}-${grupo}`, st = estadoEjec(clave), expo = flujo === "expo";
-    caja.innerHTML = '<div class="loading"><span class="spin"></span>Armando los cuadros…</div>';
-    try {
-      const c = (await api(`/v1/cuadros/exportaciones?${new URLSearchParams({ departamento: r.cod, periodo: st.periodo, flujo })}`)).cuadros;
-      if (!c) { caja.innerHTML = `<div class="vacio-caja"><b>Todavía no hay ${expo ? "exportaciones" : "importaciones"} de ${esc(r.nombre)} en la página.</b><span>${expo ? "Sube el ANUAL_PRO actualizado en «Base mensual»: el mes pasa solo al ESTAD." : "Sube la base del mes en «Base mensual» y pásala al ESTAD."}</span></div>`; return; }
-      const a = c.anio, b = c.comparar, mes = c.titulo_mes, m3 = mes.slice(0, 3), d = c.dec, R = r.nombre.toUpperCase();
-      const nd = (v) => v == null ? "" : v.toLocaleString("es-PE", { minimumFractionDigits: d, maximumFractionDigits: d });
-      const vs = (v) => v == null ? "-" : pct(v), cls = (v) => v == null ? "" : v >= 0 ? "sube" : "baja";
-      const tot = c.sintesis[c.sintesis.length - 1];
-      const filas = c.sintesis.map((f) => `<tr class="${f.total ? "total" : f.nivel === 0 ? "fuerte" : ""}"><td style="padding-left:${10 + f.nivel * 16}px">${esc(f.nombre)}</td><td class="n">${f.estructura == null ? "" : pct(f.estructura)}</td>
-        <td class="n">${nd(f.mes_b)}</td><td class="n">${nd(f.mes_a)}</td><td class="n ${cls(f.var_mes)}">${vs(f.var_mes)}</td><td class="n">${f.contrib_mes == null ? "" : pct(f.contrib_mes)}</td>
-        <td class="n">${nd(f.acum_b)}</td><td class="n">${nd(f.acum_a)}</td><td class="n ${cls(f.var_acum)}">${vs(f.var_acum)}</td><td class="n">${f.contrib_acum == null ? "" : pct(f.contrib_acum)}</td></tr>`).join("");
-      const ax = c.anexo, grupos = [];
-      ax.columnas.forEach((x) => { const k = x.total ? "Total" : x.anio; if (!grupos.length || grupos[grupos.length - 1][0] !== k) grupos.push([k, 1]); else grupos[grupos.length - 1][1]++; });
-      const anexo = `<details class="caja"><summary><b>Anexo · ${esc(R)}: ${expo ? "exportaciones por grupo de productos" : "importaciones según uso o destino económico"}</b> (millones de US$, 13 meses)</summary>
-        <div class="scroll"><table><tr><th></th>${grupos.map(([k, n]) => `<th colspan="${n}" style="text-align:center">${esc(k)}</th>`).join("")}</tr>
-          <tr><th></th>${ax.columnas.map((x) => `<th class="n${x.total ? " tot" : ""}">${esc(x.etq)}</th>`).join("")}</tr>
-          ${ax.filas.map((f) => `<tr class="${f.tipo === "grupo" ? "fuerte" : ""}"><td style="padding-left:${10 + f.ind * 14}px;white-space:nowrap">${esc(f.nombre)}</td>${f.valores.map((v, j) => `<td class="n${ax.columnas[j].total ? " tot" : ""}">${fmt1(v)}</td>`).join("")}</tr>`).join("")}</table></div></details>`;
-      const graficos = expo ? itemsExpo(c, R, {}).filter((it) => it.tipo === "GRÁFICO").map((it) => `<div class="caja"><div class="bcrp-prev">${it.svg("")}</div></div>`).join("") : "";
-      caja.innerHTML = `<div class="fila controles"><label class="campo" for="${clave}-p">Mes<select id="${clave}-p">${[...c.meses].reverse().map((m) => `<option value="${m}"${m === c.periodo ? " selected" : ""}>${esc(etqMes(m))}</option>`).join("")}</select></label>
-          <button class="btn" type="button" id="${clave}-x">Descargar en Excel</button><span class="nota">ESTAD con datos hasta ${esc(etqMes(c.ultimo))}</span></div>
-        <div class="stats tiles">
-          <div class="stat"><small>${expo ? "Exportaciones" : "Importaciones"} · ${esc(mes)} ${a}</small><b>US$ ${nd(tot.mes_a)} mill.</b>${delta(tot.var_mes)}<span>${esc(mes.toLowerCase())} ${b}: ${nd(tot.mes_b)}</span></div>
-          <div class="stat"><small>Ene.-${m3}. ${a}</small><b>US$ ${nd(tot.acum_a)} mill.</b>${delta(tot.var_acum)}<span>Ene.-${m3}. ${b}: ${nd(tot.acum_b)}</span></div>
-          ${expo && c.principales.acumulado.partes.length ? `<div class="stat"><small>Principal producto · Ene.-${m3}.</small><b>${esc(c.principales.acumulado.partes[0].nombre)}</b><span>${pct(c.principales.acumulado.partes[0].valor / c.principales.acumulado.total * 100)} % del total</span></div>` : ""}
-        </div>
-        <div class="caja cuadro-sintesis"><h3 style="text-align:center">${esc(R)}: ${expo ? "EXPORTACIONES POR GRUPO DE PRODUCTOS" : "IMPORTACIONES FOB SEGÚN USO O DESTINO ECONÓMICO"}</h3><p style="text-align:center;margin:0 auto">(Valor FOB en millones de USD)</p>
-          <div class="scroll"><table><tr><th rowspan="2">Tipo</th><th class="n">Estructura %</th><th colspan="2" class="n" style="text-align:center">${esc(mes)}</th><th rowspan="2" class="n">Var. %</th><th rowspan="2" class="n">Contrib.</th><th colspan="2" class="n" style="text-align:center">Enero - ${esc(mes)}</th><th rowspan="2" class="n">Var. %</th><th rowspan="2" class="n">Contrib.</th></tr>
-            <tr><th class="n">${b}</th><th class="n">${b}</th><th class="n">${a}</th><th class="n">${b}</th><th class="n">${a}</th></tr>${filas}</table></div>
-          <p class="nota">${expo ? `Se muestran ${d} decimal${d > 1 ? "es" : ""}, pero el total, la estructura y las variaciones se calculan con las cifras reales del ESTAD, sin redondeos. Contribución: puntos porcentuales de la variación del total.` : "Millones de US$ con 1 decimal."}</p></div>
-        ${graficos}
-        ${anexo}`;
-      $(`${clave}-p`).addEventListener("change", (ev) => { st.periodo = ev.target.value; cuadrosExpo(r, caja, flujo); });
-      $(`${clave}-x`).addEventListener("click", () => { window.location.href = `/v1/cuadros/exportaciones?${new URLSearchParams({ departamento: r.cod, periodo: c.periodo, flujo, formato: "xlsx" })}`; });
-    } catch (e) { caja.innerHTML = `<div class="err-box"><b>No se pudieron armar los cuadros</b><span>${esc(e.message)}</span></div>`; }
-  }
-
-  // ── Base mensual de exportaciones: la hoja ORIGEN del ANUAL_PRO (o una base depurada) que sube el usuario y lo que pasó al ESTAD ──
-  async function sunatExpo(r, caja) {
-    const clave = `su-${grupo}`, st = estadoEjec(clave), mil = (v) => v == null ? "" : fmt(v);
-    caja.innerHTML = '<div class="loading"><span class="spin"></span>Leyendo la base mensual…</div>';
-    try {
-      const x = (await api(`/v1/exportaciones/sunat?${new URLSearchParams({ departamento: r.cod, periodo: st.periodo })}`)).revision;
-      if (!x) { caja.innerHTML = `<div class="vacio-caja"><b>Todavía no hay base mensual de exportaciones de ${esc(r.nombre)}.</b><span>Sube arriba el ANUAL_PRO_AAAA.xlsx actualizado (hoja ORIGEN y diccionarios): el mes pasa solo al ESTAD.</span></div>`; return; }
-      const m3 = etqMes(x.periodo), ETQ = { ok: "en los cuadros", verificar: "por verificar (base cruda)", borrar: "borradas (base cruda)", clasificar: "sin clasificar (base cruda)" };
-      const est = x.estados.map((e) => `<div class="stat"><small>${esc(ETQ[e.ESTADO] || e.ESTADO)}</small><b>${fmt(e.filas)} filas</b><span>${mil(e.fob)} mil US$</span></div>`).join("");
-      const pr = x.propuesta, nivelInd = { total: 0, tipo: 0, grupo: 1, producto: 2 };
-      const propuesta = pr ? `<div class="scroll"><table><tr><th>Fila del ESTAD</th><th class="n">Base mensual</th><th class="n">ESTAD cargado</th><th class="n">Diferencia</th></tr>
-          ${pr.filas.map((f) => `<tr class="${f.nivel === "total" || f.nivel === "tipo" ? "fuerte" : ""}"><td style="padding-left:${10 + nivelInd[f.nivel] * 16}px">${esc(f.rubro)}</td><td class="n">${mil(f.sunat)}</td><td class="n">${f.estad == null ? "—" : mil(f.estad)}</td>
-            <td class="n ${f.dif ? (Math.abs(f.dif) >= 1 ? "baja" : "") : ""}">${f.dif == null ? "" : mil(f.dif)}</td></tr>`).join("")}</table></div>
-          <div class="fila"><button class="btn sec" type="button" id="${clave}-pasar">Volver a pasar al ESTAD (${esc(m3)})</button><button class="btn sec" type="button" id="${clave}-xls">Descargar en Excel (con el detalle)</button>
-          <span class="nota">${pr.hay_estad ? "Al subir el ANUAL_PRO, el último mes pasa solo al ESTAD; los meses anteriores que ya estaban no se reemplazan. El botón lo hace a mano (p. ej. si corregiste un mes ya publicado o subiste el ESTAD después)." : "El mes aún no está en el ESTAD."}</span></div><div id="${clave}-pres"></div>`
-        : '<p class="nota">Sube primero el ESTAD de la región: la base mensual se ubica en sus filas.</p>';
-      const resto = x.a_resto.length ? `<div class="scroll"><table><tr><th>Producto</th><th>Categoría</th><th class="n">FOB (últimos 12 meses)</th></tr>
-          ${x.a_resto.map((p) => `<tr><td>${esc(p.producto)}</td><td>${esc(p.categoria || "")}</td><td class="n">${mil(p.fob)}</td></tr>`).join("")}</table></div>` : '<p class="nota">Ningún producto va a «Resto».</p>';
-      caja.innerHTML = `<div class="fila controles"><label class="campo" for="${clave}-p">Mes<select id="${clave}-p">${[...x.meses].reverse().map((m) => `<option value="${m}"${m === x.periodo ? " selected" : ""}>${esc(etqMes(m))}</option>`).join("")}</select></label>
-          <a class="btn sec" href="/v1/descargas?base=expo-sunat&departamento=${r.cod}&desde=${x.periodo}&hasta=${x.periodo}">Descargar la base del mes</a></div>
-        ${(() => { const p = x.estados.filter((e) => e.ESTADO === "verificar" || e.ESTADO === "clasificar"); const n = p.reduce((s, e) => s + e.filas, 0);
-          return n ? `<div class="err-box"><b>${fmt(n)} filas de ${esc(m3)} no entran a los cuadros</b><span>Están por verificar (empresa sin BORRAR PARA) o sin clasificar (partida sin TIPO). Complétalas en las hojas EMPRESAS o PARTIDA de tu ANUAL_PRO y vuelve a subirlo.</span></div>` : ""; })()}
-        <div class="stats tiles">${est}</div>
-        <div class="caja"><h3>ESTAD del mes · ${esc(m3)}</h3><p>Lo que suman las filas que entran (las del ANUAL_PRO con BORRAR PARA = OK), fila por fila del ESTAD de ${esc(r.nombre)} (miles de US$), contra el ESTAD cargado.</p>${propuesta}</div>
-        <div class="caja"><h3>Productos que van a «Resto»</h3><p>Su PRODUCTO no coincide con ninguna fila propia del ESTAD. Si alguno debe ir a otra fila, corrige su nombre común (PROD_UNICOS o PARTIDA) en tu ANUAL_PRO y vuelve a subirlo.</p>${resto}</div>`;
-      $(`${clave}-p`).addEventListener("change", (ev) => { st.periodo = ev.target.value; sunatExpo(r, caja); });
-      if ($(`${clave}-pasar`)) $(`${clave}-pasar`).addEventListener("click", async (ev) => {
-        if (!confirm(`¿Pasar al ESTAD de ${r.nombre} lo que suma la base mensual de ${m3}?${pr.hay_estad ? " Reemplaza lo que hay de ese mes." : ""}`)) return;
-        ev.target.disabled = true;
-        try { const k = await api(`/v1/exportaciones/sunat-estad?${new URLSearchParams({ departamento: r.cod, periodo: x.periodo })}`, { method: "POST" });
-          ESTADO = await api("/v1/estado"); pintarIndice(); pintarHasta(); $(`${clave}-pres`).innerHTML = `<div class="ok-box"><b>Listo: ${fmt(k.filas)} filas en el ESTAD de ${esc(m3)}.</b><span>Los cuadros, el anexo y los gráficos ya lo usan.</span></div>`; }
-        catch (e) { ev.target.disabled = false; $(`${clave}-pres`).innerHTML = `<div class="err-box"><b>No se pudo</b><span>${esc(e.message)}</span></div>`; } });
-      if ($(`${clave}-xls`)) $(`${clave}-xls`).addEventListener("click", () => { window.location.href = `/v1/exportaciones/sunat-estad.xlsx?${new URLSearchParams({ departamento: r.cod, periodo: x.periodo })}`; });
-    } catch (e) { caja.innerHTML = `<div class="err-box"><b>No se pudo leer la base mensual</b><span>${esc(e.message)}</span></div>`; }
-  }
-
-  // ── Base mensual de importaciones (aduana de Iquitos): clasificación por CUODE, revisión y ESTAD propuesto ──
-  async function baseImpo(caja) {
-    const clave = "bi", st = estadoEjec(clave), mil = (v) => v == null ? "" : fmt(v);
-    caja.innerHTML = '<div class="loading"><span class="spin"></span>Revisando la base mensual…</div>';
-    try {
-      const x = (await api(`/v1/importaciones/base?${new URLSearchParams({ periodo: st.periodo })}`)).revision;
-      if (!x) { caja.innerHTML = '<div class="vacio-caja"><b>Todavía no hay base mensual de importaciones.</b><span>Sube arriba el M_AAAAMM.xlsx del mes (o el ANUAL_PRO - IMPORTACIONES, que trae los diccionarios).</span></div>'; return; }
-      const ETQ = { ok: "entra al cuadro", clasificar: "sin clasificar", "otra aduana": "otra aduana" };
-      const est = x.estados.map((e) => `<div class="stat"><small>${esc(ETQ[e.ESTADO] || e.ESTADO)}</small><b>${fmt(e.filas)} filas</b><span>${mil(e.fob)} mil US$</span></div>`).join("");
-      const cats = x.categorias;
-      const empresas = x.empresas.length ? `<div class="scroll"><table><tr><th>RUC</th><th>Productos</th><th class="n">FOB (mil US$)</th><th>Razón social</th></tr>
-          ${x.empresas.map((e, i) => `<tr><td>${esc(e.ruc)}</td><td>${esc(e.productos.join(", "))}</td><td class="n">${mil(e.fob)}</td><td><input data-emp="${i}" size="34" placeholder="(o búscala en el padrón)"></td></tr>`).join("")}</table></div>
-          <div class="fila"><button class="btn" type="button" id="${clave}-gemp">Guardar y reprocesar</button><button class="btn sec" type="button" id="${clave}-padron">Buscar razón social en el padrón de RUC</button><span class="nota" id="${clave}-padres"></span></div>`
-        : '<p class="nota">Todas las empresas tienen razón social.</p>';
-      const partidas = x.partidas.length ? `<div class="scroll"><table><tr><th>Partida</th><th>CUODE</th><th>Producto</th><th class="n">FOB</th><th>Uso o destino (categoría)</th><th>Nombre común</th></tr>
-          ${x.partidas.map((p, i) => `<tr><td>${esc(p.partida)}</td><td>${esc(p.cuode || "")}</td><td>${esc(p.producto)}</td><td class="n">${mil(p.fob)}</td>
-            <td><select data-par="${i}" data-c="CATEGORIA"><option value="">${esc(p.categoria || "—")}</option>${cats.map((c) => `<option>${esc(c[1])}</option>`).join("")}</select></td><td><input data-par="${i}" data-c="PRODUCTO" size="22"></td></tr>`).join("")}</table></div>
-          <div class="fila"><button class="btn" type="button" id="${clave}-gpar">Guardar y reprocesar</button><span class="nota">La categoría elegida queda como «MANUAL»: gana al CUODE de la fila.</span></div>`
-        : '<p class="nota">Todas las partidas tienen clasificación y nombre común.</p>';
-      const nombres = x.nombres.length ? `<div class="scroll"><table><tr><th>Partida</th><th>Texto del arancel</th><th>Uso o destino</th><th class="n">FOB</th><th>Nombre común</th></tr>
-          ${x.nombres.map((n, i) => `<tr><td>${esc(n.partida)}</td><td>${esc(n.original)}</td><td>${esc(n.categoria || "")}</td><td class="n">${mil(n.fob)}</td><td><input data-nom="${i}" value="${esc(n.sugerido || "")}" size="24">${n.sugerido ? '<br><span class="nota">sugerido</span>' : ""}</td></tr>`).join("")}</table></div>
-          <div class="fila"><button class="btn" type="button" id="${clave}-gnom">Guardar nombres y reprocesar</button></div>` : '<p class="nota">Todos los productos del mes tienen nombre común.</p>';
-      const pr = x.propuesta;
-      const propuesta = pr ? `<div class="scroll"><table><tr><th>Fila del Cuadro N° 16</th><th class="n">Base mensual (propuesto)</th><th class="n">ESTAD cargado</th><th class="n">Diferencia</th></tr>
-          ${pr.filas.map((f) => `<tr class="${f.nivel !== "producto" ? "fuerte" : ""}"><td style="padding-left:${f.nivel === "producto" ? 26 : 10}px">${esc(f.rubro)}</td><td class="n">${mil(f.sunat)}</td><td class="n">${f.estad == null ? "—" : mil(f.estad)}</td>
-            <td class="n ${f.dif && Math.abs(f.dif) >= 1 ? "baja" : ""}">${f.dif == null ? "" : mil(f.dif)}</td></tr>`).join("")}</table></div>
-          <div class="fila"><button class="btn" type="button" id="${clave}-pasar">Pasar al ESTAD (${esc(etqMes(x.periodo))})</button><button class="btn sec" type="button" id="${clave}-xls">Descargar en Excel (con el detalle)</button>
-          <span class="nota">${pr.hay_estad ? "El mes ya está en el ESTAD: pasarlo lo reemplaza con lo de la base mensual." : "El mes aún no está en el ESTAD."}</span></div><div id="${clave}-pres"></div>` : '<p class="nota">Falta la estructura del Cuadro N° 16 (ESTAD de importaciones de Loreto).</p>';
-      caja.innerHTML = `<div class="fila controles"><label class="campo" for="${clave}-p">Mes<select id="${clave}-p">${[...x.meses].reverse().map((m) => `<option value="${m}"${m === x.periodo ? " selected" : ""}>${esc(etqMes(m))}</option>`).join("")}</select></label>
-          <a class="btn sec" href="/v1/descargas?base=impo-base&departamento=16&desde=${x.periodo}&hasta=${x.periodo}">Descargar la base del mes</a>
-          <a class="btn sec" href="/v1/importaciones/diccionarios.xlsx" title="PARTIDAS, CUODE, PROD_UNICOS, EMPRESAS y PAISES: edítalos en Excel y súbelos arriba">Diccionarios en Excel</a></div>
-        <div class="stats tiles">${est}</div>
-        <div class="caja"><h3>1 · Empresas sin razón social (${x.empresas.length})</h3><p>Sus filas sí entran al cuadro; falta el nombre para el resumen.</p>${empresas}</div>
-        <div class="caja"><h3>2 · Partidas sin clasificar o sin nombre común (${x.partidas.length})</h3><p>Sin CUODE ni tipo en la partida (no entran al cuadro hasta clasificarlas) o con el producto «SIN DESCRIPCIÓN».</p>${partidas}</div>
-        <div class="caja"><h3>3 · Nombres comunes (${x.nombres.length})</h3><p>Partidas del mes cuyo producto es todavía el texto del arancel (no está en PROD_UNICOS). Escribe o acepta el nombre común: queda para los meses siguientes.</p>${nombres}</div>
-        <div class="caja"><h3>4 · Cambiar la clasificación de una partida</h3><p>Queda como «MANUAL»: gana al CUODE de la fila.</p><div class="fila"><label class="campo">Partida<input id="${clave}-cp-part" size="12"></label>
-          <label class="campo">Uso o destino<select id="${clave}-cp-cat"><option value="">(sin cambio)</option>${cats.map((c) => `<option>${esc(c[1])}</option>`).join("")}</select></label><label class="campo">Nombre común<input id="${clave}-cp-prod" size="24"></label>
-          <button class="btn" type="button" id="${clave}-cp">Guardar y reprocesar</button></div></div>
-        <div class="caja"><h3>5 · ESTAD propuesto · ${esc(etqMes(x.periodo))}</h3><p>Como el CUADRO 16 del proyecto: por categoría, FOB redondeado a miles fila por fila (miles de US$), contra el ESTAD cargado.</p>${propuesta}</div>
-        <div id="${clave}-res" aria-live="polite"></div>`;
-      const res = $(`${clave}-res`), recargar = () => baseImpo(caja);
-      const enviar = async (tabla, filas, boton) => {
-        boton.disabled = true; boton.textContent = "Guardando y reprocesando…";
-        try { await api(`/v1/importaciones/base/${tabla}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ filas }) }); recargar(); }
-        catch (e) { boton.disabled = false; boton.textContent = "Reintentar"; res.innerHTML = `<div class="err-box"><b>No se pudo guardar</b><span>${esc(e.message)}</span></div>`; }
-      };
-      $(`${clave}-p`).addEventListener("change", (ev) => { st.periodo = ev.target.value; recargar(); });
-      if ($(`${clave}-gemp`)) $(`${clave}-gemp`).addEventListener("click", (ev) => enviar("empresas", x.empresas.map((e, i) => ({ RUC: e.ruc, RAZON_SOCIAL: caja.querySelector(`[data-emp="${i}"]`).value.trim() })).filter((f) => f.RAZON_SOCIAL), ev.target));
-      if ($(`${clave}-gnom`)) $(`${clave}-gnom`).addEventListener("click", (ev) => enviar("nombres", x.nombres.map((n, i) => ({ original: n.original, nombre: caja.querySelector(`[data-nom="${i}"]`).value.trim() })).filter((f) => f.nombre), ev.target));
-      $(`${clave}-cp`).addEventListener("click", (ev) => { const f = { PARTIDA: $(`${clave}-cp-part`).value.trim(), CATEGORIA: $(`${clave}-cp-cat`).value || null, PRODUCTO: $(`${clave}-cp-prod`).value.trim() || null };
-        if (!/^\d{6,10}$/.test(f.PARTIDA) || (!f.CATEGORIA && !f.PRODUCTO)) { res.innerHTML = '<div class="err-box"><b>Escribe la partida (10 dígitos) y el uso o destino o el nombre común</b></div>'; return; }
-        enviar("partidas", [f], ev.target); });
-      if ($(`${clave}-gpar`)) $(`${clave}-gpar`).addEventListener("click", (ev) => enviar("partidas", x.partidas.map((p, i) => ({ PARTIDA: p.partida,
-        CATEGORIA: caja.querySelector(`[data-par="${i}"][data-c="CATEGORIA"]`).value || null, PRODUCTO: caja.querySelector(`[data-par="${i}"][data-c="PRODUCTO"]`).value.trim() || null })).filter((f) => f.CATEGORIA || f.PRODUCTO), ev.target));
-      if ($(`${clave}-pasar`)) $(`${clave}-pasar`).addEventListener("click", async (ev) => {
-        if (!confirm(`¿Pasar al ESTAD de importaciones lo que sale de la base mensual para ${etqMes(x.periodo)}?${pr.hay_estad ? " Reemplaza lo que hay de ese mes." : ""}`)) return;
-        ev.target.disabled = true;
-        try { const k = await api(`/v1/importaciones/estad?${new URLSearchParams({ periodo: x.periodo })}`, { method: "POST" });
-          ESTADO = await api("/v1/estado"); pintarIndice(); pintarHasta(); $(`${clave}-pres`).innerHTML = `<div class="ok-box"><b>Listo: ${fmt(k.filas)} filas en el ESTAD de ${esc(etqMes(x.periodo))}.</b><span>El Cuadro N° 16 y el anexo ya lo usan.</span></div>`; }
-        catch (e) { ev.target.disabled = false; $(`${clave}-pres`).innerHTML = `<div class="err-box"><b>No se pudo</b><span>${esc(e.message)}</span></div>`; } });
-      if ($(`${clave}-xls`)) $(`${clave}-xls`).addEventListener("click", () => { window.location.href = `/v1/importaciones/estad.xlsx?${new URLSearchParams({ periodo: x.periodo })}`; });
-      if ($(`${clave}-padron`)) $(`${clave}-padron`).addEventListener("click", async (ev) => {
-        ev.target.disabled = true; const m = $(`${clave}-padres`);
-        try { const k = await api("/v1/exportaciones/padron", { method: "POST" }); m.textContent = `Lanzado en GitHub: ${k.pendientes} RUC sin razón social. Vuelve en unos minutos y recarga.`; }
-        catch (e) { ev.target.disabled = false; m.textContent = e.message; } });
-    } catch (e) { caja.innerHTML = `<div class="err-box"><b>No se pudo revisar la base mensual</b><span>${esc(e.message)}</span></div>`; }
-  }
-
-  // ── Resumen Export: datos destacados de la base mensual: productos, destinos, aduanas y empresas, y el borrador de sus párrafos ──
-  async function resumenSunat(r, caja, flujo = "expo") {
-    const impo = flujo === "impo", clave = `rs-${flujo}-${grupo}`, st = estadoEjec(clave), mil = (v) => B.num(v, 0), p1 = (v) => v == null ? "" : B.num(v, 1);
-    caja.innerHTML = '<div class="loading"><span class="spin"></span>Armando el resumen…</div>';
-    try {
-      const x = (await api(impo ? `/v1/importaciones/resumen?${new URLSearchParams({ periodo: st.periodo })}` : `/v1/exportaciones/resumen?${new URLSearchParams({ departamento: r.cod, periodo: st.periodo })}`)).resumen;
-      if (!x) { caja.innerHTML = `<div class="vacio-caja"><b>Todavía no hay base mensual de ${impo ? "importaciones" : "exportaciones"} de ${esc(r.nombre)}.</b><span>Súbela en la pestaña «Base mensual».</span></div>`; return; }
-      const mes = x.nombre_mes.charAt(0).toUpperCase() + x.nombre_mes.slice(1), am = `Enero-${x.nombre_mes}`;
-      const tabla = (t, lista, col) => `<div class="caja"><h3>${esc(t)}</h3><div class="scroll"><table><tr><th>${esc(col)}</th><th class="n">Miles de US$</th><th class="n">%</th><th>Principales productos</th></tr>
-        ${lista.length ? lista.map((e) => `<tr><td>${esc(e.nombre)}</td><td class="n">${mil(e.fob)}</td><td class="n">${p1(e.pct)}</td><td>${esc(e.productos.join(", "))}</td></tr>`).join("") : `<tr><td colspan="4" class="nota">Sin ${impo ? "importaciones" : "exportaciones"}.</td></tr>`}</table></div></div>`;
-      const bloque = (k, titulo, col) => `<div class="grid2" style="grid-template-columns:repeat(auto-fit,minmax(min(100%,460px),1fr))">${tabla(`${titulo} · ${mes} ${x.anio}`, x["mes"][k], col)}${tabla(`${titulo} · ${am} ${x.anio}`, x.acumulado[k], col)}</div>`;
-      const tile = (t, d) => `<div class="stat"><small>${esc(t)}</small><b>US$ ${B.num(d.total / 1000, 2)} mill.</b>${d.var == null ? "" : delta(d.var)}<span>${d.anterior == null ? "sin el mismo periodo del año anterior en la base" : `${x.anio - 1}: ${B.num(d.anterior / 1000, 2)}`}</span></div>`;
-      caja.innerHTML = `<div class="fila controles"><label class="campo" for="${clave}-p">Mes<select id="${clave}-p">${[...x.meses].reverse().map((m) => `<option value="${m}"${m === x.periodo ? " selected" : ""}>${esc(etqMes(m))}</option>`).join("")}</select></label>
-          <span class="nota">Solo las filas ok de la base mensual (las que entran a los cuadros).</span></div>
-        <div class="stats tiles">${tile(`${impo ? "Importaciones" : "Exportaciones"} · ${mes} ${x.anio}`, x.mes)}${tile(`${am} ${x.anio}`, x.acumulado)}</div>
-        ${x.destacados.length ? `<div class="destacados">${x.destacados.map((d) => `<div class="destacado"><small>${esc(d.titulo)}</small><b>${esc(d.valor)}</b><span>${esc(d.detalle)}</span></div>`).join("")}</div>` : ""}
-        <div class="caja"><div class="fila" style="justify-content:space-between;align-items:center"><h3>Borrador para la síntesis</h3><button class="btn" type="button" id="${clave}-cop">Copiar texto</button></div>
-          ${x.textos.map((t) => `<p class="parrafo">${esc(t)}</p>`).join("")}<p class="nota" id="${clave}-msj">Revísalo antes de pegarlo: ${impo ? "nombra los dos usos o destinos con más valor y sus principales productos" : "nombra los dos productos con más valor de cada destino y aduana"}.</p></div>
-        ${bloque("productos", "Principales productos", "Producto")}${impo ? bloque("aduanas", "Por uso o destino económico", "Uso o destino") : ""}${bloque("destinos", impo ? "Países de origen" : "Mercados de destino", "País")}${bloque("continentes", "Por continente", "Continente")}
-        ${impo ? "" : bloque("aduanas", "Aduanas", "Aduana")}${bloque("empresas", impo ? "Empresas importadoras" : "Empresas exportadoras", "Empresa")}`;
-      $(`${clave}-p`).addEventListener("change", (ev) => { st.periodo = ev.target.value; resumenSunat(r, caja, flujo); });
-      $(`${clave}-cop`).addEventListener("click", async () => { try { await navigator.clipboard.writeText(x.textos.join("\n\n")); $(`${clave}-msj`).textContent = "Copiado: pégalo en Word con Ctrl+V."; }
-        catch (e) { $(`${clave}-msj`).textContent = "Este navegador no deja copiar: selecciona el texto a mano."; } });
-    } catch (e) { caja.innerHTML = `<div class="err-box"><b>No se pudo armar el resumen</b><span>${esc(e.message)}</span></div>`; }
-  }
-
   async function cuadrosEjecucion(sector, r, caja) {
     const clave = `ej-${sector}-${grupo}`, st = estadoEjec(clave);
     caja.innerHTML = '<div class="loading"><span class="spin"></span>Armando los cuadros…</div>';
@@ -864,9 +690,9 @@
   const BCRP_TAB = "Cuadros y gráficos BCRP";
   // numeración de la síntesis de junio 2026 (se puede cambiar en cada cuadro)
   const NUM_BCRP = {
-    lor: { pesca: {}, empleo: { c: 6, g: 4, a: [5] }, expo: { c: 7, a: [6] }, impo: { a: [7] }, gasto: { c: 11, a: [8, 9, 10] }, inversion: { c: 12, g: 8, a: [11, 12, 13] } },
-    smn: { pesca: {}, empleo: { c: 4, g: 3 }, expo: { c: 5, a: [4] }, gasto: { c: 9, a: [5, 6, 7] }, inversion: { c: 10, g: 7, a: [8, 9, 10] } },
-    uca: { pesca: { c: 4, a: [2] }, empleo: { c: 7, g: 3 }, expo: { c: 8, a: [6] }, gasto: { c: 12, a: [7, 8, 9] }, inversion: { c: 13, g: 7, a: [10, 11, 12] } },
+    lor: { pesca: {}, empleo: { c: 6, g: 4, a: [5] }, gasto: { c: 11, a: [8, 9, 10] }, inversion: { c: 12, g: 8, a: [11, 12, 13] } },
+    smn: { pesca: {}, empleo: { c: 4, g: 3 }, gasto: { c: 9, a: [5, 6, 7] }, inversion: { c: 10, g: 7, a: [8, 9, 10] } },
+    uca: { pesca: { c: 4, a: [2] }, empleo: { c: 7, g: 3 }, gasto: { c: 12, a: [7, 8, 9] }, inversion: { c: 13, g: 7, a: [10, 11, 12] } },
   };
   const verBcrp = {};                                              // la versión elegida de cada gráfico (si tiene varias)
   const numBcrp = {};                                              // lo que el usuario escribió, por cuadro
@@ -976,43 +802,12 @@
     return items;
   }
 
-  // exportaciones: el cuadro de la síntesis (Cuadro N° 7/5/8), el anexo y los gráficos de las SERIES (ENLACE ESTAD)
-  function itemsExpo(c, R, N) {
-    const a = c.anio, b = c.comparar, mes = c.titulo_mes, items = [], d = c.dec, expo = c.flujo === "expo", nd = (v) => B.num(v, d);
-    const tit = expo ? `${R}: EXPORTACIONES POR GRUPO DE PRODUCTOS` : `${R}: IMPORTACIONES FOB SEGÚN USO O DESTINO ECONÓMICO - ADUANA DE IQUITOS`;
-    const corte = `1/ Cifras preliminares y depuradas a ${etqMes(c.ultimo).toLowerCase()}.`;
-    items.push({ clave: "c", tipo: "CUADRO", num: N.c, nombre: tit, svg: (n) => B.cuadro({ numero: n, titulo: tit, llamada: "1/", unidad: "(Valor FOB en millones de USD)",
-      cab: [[{ t: "TIPO" }, { t: "Estructura %" }, { t: mes, span: 3, linea: true }, { t: `Enero-${mes}`, span: 3, linea: true }], [{ t: "" }, { t: b }, { t: b }, { t: a }, { t: "Var. %" }, { t: b }, { t: a }, { t: "Var. %" }]],
-      filas: c.sintesis.map((f) => ({ c: [f.nivel === 0 && f.nombre.startsWith("OTRAS") ? `${f.nombre} 2/` : f.nombre, n1(f.estructura), nd(f.mes_b), nd(f.mes_a), v1(f.var_mes), nd(f.acum_b), nd(f.acum_a), v1(f.var_acum)],
-        b: f.nivel === 0, ind: f.nivel, sep: f.nivel === 0 && !f.total, total: f.total })),
-      notas: [corte, ...(expo ? ["2/ Incluye reparación de bienes de capital, manufacturas de plástico, partes de aeronaves, entre otros."] : []), "Fuente: SUNAT."] }) });
-    const pie = (c.notas_estad || []).filter((x) => /^[23]\//.test(x));
-    items.push({ clave: "a0", tipo: "ANEXO", num: (N.a || [])[0], nombre: tit, svg: (n) => B.anexo({ numero: n, titulo: tit, llamada: "1/", unidad: "(Valor FOB - Millones de USD)",
-      columnas: c.anexo.columnas, dec: 1, filas: c.anexo.filas, notas: ["1/ Cifras preliminares.", ...(expo ? pie : []), "Fuente: SUNAT."] }) });
-    if (!expo) return items;
-    const va = c.variacion_anual.filter((x) => x.var != null), m3 = mes.slice(0, 3).toLowerCase();
-    if (va.length) items.push({ clave: "g1", tipo: "GRÁFICO", num: N.g, nombre: `${R}: VARIACIÓN DE LAS EXPORTACIONES`, svg: (n) => B.barras({ numero: n, titulo: `${R}: EXPORTACIONES`,
-      unidad: grupo === "uca" ? `(Variación % enero-${mes.toLowerCase()} respecto a similar periodo del año anterior)` : "(Variación % respecto al año anterior)", dec: 1, tope: grupo === "lor" ? 250 : null, sinEje: true,
-      puntos: va.map((x) => ({ etq: x.etq, valor: x.var })), notas: [...(grupo === "uca" ? [] : [`* Enero-${mes.toLowerCase()}.`]), "Fuente: SUNAT."] }) });
-    const nt = c.no_tradicionales, mm = (p) => p.map((x) => ({ nombre: x.nombre, valor: x.valor }));
-    if (nt && (nt.anterior.partes.length || nt.actual.partes.length)) items.push({ clave: "g2", tipo: "GRÁFICO", num: N.g2, nombre: `${R}: PRINCIPALES PRODUCTOS NO TRADICIONALES`, svg: (n) => B.circulares({ numero: n,
-      titulo: `${R}: PRINCIPALES PRODUCTOS NO TRADICIONALES EXPORTADOS`, unidad: "(Estructura % del valor FOB)",
-      circulos: [{ subtitulo: `Enero-diciembre ${b}`, partes: mm(nt.anterior.partes) }, { subtitulo: `Enero-${mes.toLowerCase()} ${a}`, partes: mm(nt.actual.partes) }], notas: ["Fuente: SUNAT."] }) });
-    const pr = c.principales, mil = (p) => p.map((x) => ({ nombre: x.nombre, valor: x.valor / 1000 }));
-    if (pr.acumulado.partes.length) items.push({ clave: "g3", tipo: "GRÁFICO", num: N.g3, nombre: `${R}: PRINCIPALES PRODUCTOS EXPORTADOS, ENERO-${mes.toUpperCase()}`, svg: (n) => B.hbarras({ numero: n,
-      titulo: `${R}: PRINCIPALES PRODUCTOS EXPORTADOS, ENERO-${mes.toUpperCase()} ${a}`, unidad: "(Valor FOB en millones de USD)", dec: d, partes: mil(pr.acumulado.partes), notas: ["Fuente: SUNAT."] }) });
-    if (pr.mes.partes.length) items.push({ clave: "g4", tipo: "GRÁFICO", num: N.g4, nombre: `${R}: PRINCIPALES PRODUCTOS EXPORTADOS, ${mes.toUpperCase()}`, svg: (n) => B.hbarras({ numero: n,
-      titulo: `${R}: PRINCIPALES PRODUCTOS EXPORTADOS, ${mes.toUpperCase()} ${a}`, unidad: "(Valor FOB en millones de USD)", dec: d, partes: mil(pr.mes.partes), notas: ["Fuente: SUNAT."] }) });
-    return items;
-  }
-
   const URL_BCRP = (sid, r, periodo) => {
     const qp = periodo ? `&periodo=${periodo}` : "";
     return { manu: `/v1/cuadros/manufactura?departamento=${r.cod}${qp}`, pesca: `/v1/cuadros/pesca?departamento=${r.cod}${qp}`, empleo: `/v1/cuadros/empleo?departamento=${r.cod}${qp}`,
-      gasto: `/v1/cuadros/ejecucion?departamento=${r.cod}&sector=gasto&anexos=true${qp}`, inversion: `/v1/cuadros/ejecucion?departamento=${r.cod}&sector=inversion&anexos=true${qp}`,
-      expo: `/v1/cuadros/exportaciones?departamento=${r.cod}${qp}`, impo: `/v1/cuadros/exportaciones?departamento=${r.cod}&flujo=impo${qp}` }[sid];
+      gasto: `/v1/cuadros/ejecucion?departamento=${r.cod}&sector=gasto&anexos=true${qp}`, inversion: `/v1/cuadros/ejecucion?departamento=${r.cod}&sector=inversion&anexos=true${qp}` }[sid];
   };
-  const itemsBCRP = (sid, c, R, N) => sid === "manu" ? itemsManu(c, R, N) : sid === "expo" || sid === "impo" ? itemsExpo(c, R, N) : sid === "pesca" ? itemsPesca(c, R, N) : sid === "empleo" ? itemsEmpleo(c, R, N) : itemsEjecucion(sid, c, R, N, c.ultimo);
+  const itemsBCRP = (sid, c, R, N) => sid === "manu" ? itemsManu(c, R, N) : sid === "pesca" ? itemsPesca(c, R, N) : sid === "empleo" ? itemsEmpleo(c, R, N) : itemsEjecucion(sid, c, R, N, c.ultimo);
 
   // galería: cada cuadro con su número (editable), Copiar / SVG / PNG; un ítem sin svg es un pendiente (texto)
   // «Referencia, no va en la imagen»: el título y las notas aparte, en Arial 10, cada uno con su botón Copiar
@@ -1086,9 +881,9 @@
   // ── Anexos: los de la síntesis de cada región, en su orden (junio 2026). [sector, n° de anexo del sector] o [sector, título] si aún no hay datos
   const ANEXOS_TAB = "Anexos BCRP";
   const ANEXOS_SINTESIS = {
-    lor: [["agro"], ["manu", 0], ["manu", 1], ["empleo", 0], ["expo", 0], ["impo", 0], ["gasto", 0], ["gasto", 1], ["gasto", 2], ["inversion", 0], ["inversion", 1], ["inversion", 2], ["credito"], ["depositos"], ["morosidad"]],
-    smn: [["agro"], ["manu", 0], ["manu", 1], ["expo", 0], ["gasto", 0], ["gasto", 1], ["gasto", 2], ["inversion", 0], ["inversion", 1], ["inversion", 2], ["credito"], ["depositos"], ["morosidad"]],
-    uca: [["agro"], ["pesca", 0], ["manu", 0], ["manu", 1], ["expo", 0], ["gasto", 0], ["gasto", 1], ["gasto", 2], ["inversion", 0], ["inversion", 1], ["inversion", 2], ["credito"], ["depositos"], ["morosidad"]],
+    lor: [["agro"], ["manu", 0], ["manu", 1], ["empleo", 0], ["gasto", 0], ["gasto", 1], ["gasto", 2], ["inversion", 0], ["inversion", 1], ["inversion", 2], ["credito"], ["depositos"], ["morosidad"]],
+    smn: [["agro"], ["manu", 0], ["manu", 1], ["gasto", 0], ["gasto", 1], ["gasto", 2], ["inversion", 0], ["inversion", 1], ["inversion", 2], ["credito"], ["depositos"], ["morosidad"]],
+    uca: [["agro"], ["pesca", 0], ["manu", 0], ["manu", 1], ["gasto", 0], ["gasto", 1], ["gasto", 2], ["inversion", 0], ["inversion", 1], ["inversion", 2], ["credito"], ["depositos"], ["morosidad"]],
   };
   async function anexosBCRP(r, caja) {
     const clave = `anx-${grupo}`, st = estadoEjec(clave), R = r.nombre.toUpperCase(), lista = ANEXOS_SINTESIS[grupo] || [];
@@ -1157,9 +952,6 @@
       caja.innerHTML = `<div class="vacio-caja"><b>Todavía no hay gráficos DRAE de ${esc(r.nombre)}.</b><span>Sube las SERIES de ${esc(r.nombre)} en la pestaña «Actualizar»: la página toma los gráficos con sus datos y los dibuja aquí.</span></div>`;
       return;
     }
-    // títulos para las láminas de exportaciones, con las cifras del sector Exportaciones (ESTAD cargado en la página)
-    let tx = null;
-    try { const ce = (await api(`/v1/cuadros/exportaciones?departamento=${r.cod}`)).cuadros; if (ce && ce.textos) tx = { ...ce.textos, periodo: ce.periodo }; } catch (e) { tx = null; }
     const D = window.DRAE, B = window.BCRP;
     const caps = [...DRAE_CAPS, { n: 6, t: "Otros", sec: [["Otros gráficos"]] }];
     d.graficos.forEach((g) => Object.assign(g, lugarDRAE(g)));
@@ -1176,16 +968,11 @@
             <button class="btn sec chico" type="button" data-ddatos="${k}">Datos</button><button class="btn sec chico" type="button" data-dtit="${k}">Corregir título</button>
             <button class="btn sec chico drae-ocultar" type="button" data-docultar="${k}" title="${g.oculto ? "Volver a mostrarlo" : "Quitarlo de la vista (se recuerda al volver a subir las SERIES)"}">${g.oculto ? "Mostrar" : "Ocultar"}</button></div>
         <div id="drae-t${k}"></div><div class="bcrp-prev drae-prev" id="drae-v${k}"></div><div id="drae-n${k}"></div><div class="drae-datos" id="drae-d${k}" hidden></div><div class="bcrp-msj" id="drae-m${k}" aria-live="polite"></div></div>`;
-    const textosExpo = tx ? `<details class="caja drae-textos" open><summary><b>Títulos para las láminas de exportaciones</b> · desde el sector Exportaciones (ESTAD de ${esc(r.nombre)}, hasta ${esc(etqMes(tx.periodo))})</summary>
-        ${[["acumulado", "Enero-mes"], ["mes", "El mes"], ["no_tradicionales", "No tradicionales"]].filter(([k]) => tx[k]).map(([k, etq]) =>
-          `<div class="fila drae-texto"><span class="nota">${etq}</span><p class="parrafo">${esc(tx[k])}</p><button class="btn sec chico" type="button" data-dtexto="${k}">Copiar</button></div>`).join("")}
-        <p class="nota" id="drae-tmsj" aria-live="polite">Las cifras son las del cuadro de la síntesis; los productos, los que más explican la variación. Revísalo antes de pegarlo.</p></details>` : "";
     // capítulos y sectores, cada uno con sus gráficos
     const cuerpo = caps.filter((c) => lista.some((g) => g.cap === c.n)).map((c) => {
       const sectores = c.sec.map(([sec]) => [sec, lista.filter((g) => g.cap === c.n && g.sec === sec)]).filter(([, gs]) => gs.length);
       return `<section class="drae-cap" id="drae-cap-${c.n}"><h2 class="drae-cap-t">${c.n <= 5 ? `<i>${c.n}</i>` : ""}${esc(c.t)}<small>${cuenta(c.n)} gráficos</small></h2>
         ${sectores.length > 1 ? `<nav class="drae-secs">${sectores.map(([sec, gs]) => `<a href="#" data-dsec="drae-sec-${c.n}-${sinTilde(sec).replace(/\W+/g, "-")}">${esc(sec)} <span>${gs.length}</span></a>`).join("")}</nav>` : ""}
-        ${c.n === 2 ? textosExpo : ""}
         ${sectores.map(([sec, gs]) => `<h3 class="drae-sec-t" id="drae-sec-${c.n}-${sinTilde(sec).replace(/\W+/g, "-")}">${esc(sec)} <span>${gs.length}</span></h3>
           <div class="drae-grid">${gs.map((g) => tarjeta(g, lista.indexOf(g))).join("")}</div>`).join("")}</section>`;
     }).join("");
@@ -1209,10 +996,7 @@
     const avisar = (k, t, ok) => { const m = $(`drae-m${k}`); m.textContent = t; m.className = `bcrp-msj ${ok ? "ok" : "mal"}`; setTimeout(() => { m.textContent = ""; }, 3500); };
     caja.querySelectorAll("[data-dcap]").forEach((b) => b.addEventListener("click", () => { draeFiltro[grupo] = +b.dataset.dcap; graficosDRAE(r, caja); }));
     caja.querySelectorAll("[data-dsec]").forEach((a) => a.addEventListener("click", (ev) => { ev.preventDefault(); const h = $(a.dataset.dsec); if (h) h.scrollIntoView({ behavior: "smooth", block: "start" }); }));
-    caja.querySelectorAll("[data-dtexto]").forEach((bt) => bt.addEventListener("click", async () => {
-      try { await navigator.clipboard.writeText(tx[bt.dataset.dtexto]); $("drae-tmsj").textContent = "Copiado: pégalo en el título de la lámina."; }
-      catch (e) { $("drae-tmsj").textContent = `No se pudo copiar: ${e.message}`; }
-    }));
+
     caja.querySelectorAll("[data-dcopiar]").forEach((b) => b.addEventListener("click", async () => { const k = +b.dataset.dcopiar;
       try { await B.copiar(svgSolo(k)); avisar(k, "Copiado (sin título): pégalo con Ctrl+V.", true); } catch (e) { avisar(k, e.message, false); } }));
     caja.querySelectorAll("[data-dsvg]").forEach((b) => b.addEventListener("click", () => { const k = +b.dataset.dsvg; B.descargar(svgSolo(k), nombreDe(lista[k])); }));
@@ -1287,8 +1071,6 @@
     pesca: { de: "la pesca", que: "el <b>valor bruto</b> de la producción pesquera, el <b>desembarque</b> por estado y especie y los <b>peces ornamentales</b>" },
     manu: { de: "la manufactura", que: "el <b>índice de volumen físico</b> manufacturero: el sector, la manufactura <b>primaria</b> y <b>no primaria</b> y cada <b>rama</b>" },
     empleo: { de: "el empleo", que: "el <b>empleo formal privado</b> (trabajadores en planilla) por <b>rama de actividad</b>, frente al año anterior y a diciembre" },
-    expo: { de: "las exportaciones", que: "las <b>exportaciones FOB</b> por grupo de productos: <b>tradicionales</b> y <b>no tradicionales</b>" },
-    impo: { de: "las importaciones", que: "las <b>importaciones FOB</b> por uso o destino económico" },
     gasto: { de: "el gasto corriente", fiscal: true }, inversion: { de: "la inversión pública", fiscal: true } };
   // ¿el invitado tiene ese sector en esa región? (el equipo, todo)
   const asisPuede = (s, g) => !INVITADO || ((INVITADO.permisos || {})[g] || []).includes(s) || (ASIS_SECT[s] && ASIS_SECT[s].fiscal && ((INVITADO.permisos || {}).tres || []).includes("mef"));
@@ -1344,7 +1126,6 @@
         const ir = JSON.parse(v.dataset.ver), g = deCod(ir.departamento), s = ir.sector;
         if (s === "gasto" || s === "inversion") Object.assign(estadoEjec(`ej-${s}-${g}`), { periodo: ir.periodo, comparar: ir.comparar, nivel: ir.nivel });
         else if (s === "pesca") Object.assign(estadoEjec(`pe-${g}`), { periodo: ir.periodo, comparar: ir.comparar });
-        else if (s === "expo" || s === "impo") estadoEjec(`ex-${s}-${g}`).periodo = ir.periodo;
         else ASIS.ir = { sid: s, g, periodo: ir.periodo };
         pestana[g + s] = ir.pestana || "Cuadros";
         const h = `#${g}-${s}`;
@@ -1353,7 +1134,7 @@
     });
     // dónde está la persona: región (pestaña de arriba) y sección; el saludo cambia cuando cambia cualquiera de las dos
     const lugar = () => `${grupo}-${sectorPagina() || "otra"}`;
-    const NOMBRE_SECT = { pesca: "pesca", manu: "manufactura", empleo: "empleo", expo: "exportaciones", impo: "importaciones", inversion: "inversión pública", gasto: "gasto corriente" };
+    const NOMBRE_SECT = { pesca: "pesca", manu: "manufactura", empleo: "empleo", inversion: "inversión pública", gasto: "gasto corriente" };
     async function saludar() {
       const s = sectorPagina(), primera = !ASIS.saludado, ctx = contexto(), r = regiones.includes(grupo) ? REG[grupo] : null;
       ASIS.saludado = lugar();
@@ -1760,17 +1541,12 @@
       : `<div class="vacio-caja"><b>Todavía no hay datos de ${esc(s.t.toLowerCase())} en la página.</b><span>Fuente: ${esc(s.fuente)}. Entrará como: ${esc(s.entra.toLowerCase())}.</span></div>`;
     else if (t === "Cuadros" && s.cuadros === "ejecucion") panel = `<div id="cuadros-ejec" data-sector="${id}"></div>`;
     else if (t === "Cuadros" && s.cuadros === "pesca") panel = '<div id="cuadros-pesca"></div>';
-    else if (t === "Cuadros" && (s.cuadros === "exportaciones" || s.cuadros === "importaciones")) panel = `<div id="cuadros-expo" data-flujo="${s.cuadros === "exportaciones" ? "expo" : "impo"}"></div>`;
     else if (t === "Principales variaciones") panel = '<div id="variaciones"></div>';
     else if (t === "Proyectos") panel = '<div id="proyectos"></div>';
     else if (t === "Archivos") panel = '<div id="archivos-fiscal"></div>';
     else if (t === BCRP_TAB) panel = `<div id="bcrp" data-sector="${id}"></div>`;
     else if (t === ANEXOS_TAB) panel = '<div id="anexos-bcrp"></div>';
     else if (t === DRAE_TAB) panel = '<div id="drae-graf"></div>';
-    else if (t === "Base mensual" && id === "impo") panel = `${cajaSubida("sub-impo", "La base mensual de importaciones tal como llega (M_AAAAMM.xlsx: aduana, ruc, partida, fob, flete, seguro, kilos, pais_adqui, cuode, periodo, …) o el ANUAL_PRO - IMPORTACIONES (.xlsm: sus diccionarios PARTIDAS, CUODE y UNICOS y su hoja ORIGEN). Entran las filas de la aduana de Iquitos (226).")}<div id="base-impo"></div>`;
-    else if (t === "Base mensual") panel = `${cajaSubida("sub-sunat", "El ANUAL_PRO_AAAA.xlsx actualizado: carga sus diccionarios (UNICOS: productos, países, empresas y aduanas; PARTIDA) y su hoja ORIGEN como base del año. Las filas de empresas con BORRAR PARA = OK entran a los cuadros, y el último mes (y los que aún no estén en el ESTAD) pasan solos al ESTAD. También se acepta una base depurada (.xlsx con las columnas de SUNAT más TIPO, CATEGORÍA y PRODUCTO). Sirve para las tres regiones: cada fila va a su departamento.")}<div id="sunat-expo"></div>`;
-    else if (t === "Resumen Export") panel = '<div id="resumen-sunat"></div>';
-    else if (t === "Resumen Import") panel = '<div id="resumen-sunat" data-flujo="impo"></div>';
     else if (t === "Contraste") panel = `<div id="contraste" data-sector="${id}"></div>`;
     else if (t === "ESTAD" && s.cuadros === "ejecucion") panel = `<div id="estad-fiscal" data-sector="${id}"></div>`;
     else if (t === "Cuadros") panel = s.cuadros === "manufactura" ? '<div id="cuadros-manu"></div>' : s.cuadros === "empleo" ? '<div id="cuadros-empleo"></div>'
@@ -1778,7 +1554,6 @@
     else if (t === "Actualizar") panel = s.actualizar === "mef" ? `<div class="comparte">El MEF se baja una sola vez para las tres regiones (y el detalle municipal y el PIM para los 25 departamentos). ${irComun("act-mef", "Ir al scraper del MEF →")}</div>${cajaSubida("sub-ipc", IPC_TXT)}`
       : s.actualizar === "series" ? cajaSubida("sub-series", `Las SERIES de ${esc(r.nombre)} (${{ lor: "SERIES LORETO (OFICIAL).xlsx", smn: "SERIES SMN … .xlsx", uca: "SERIES UCAYALI.xlsx" }[grupo]}) y el libro de gráficos del DRAE (${{ lor: "DRAE_LOR_….xlsx", smn: "DRAE_SMT_Nov-26.xlsx", uca: "DRAE_Ucayali-….xlsx" }[grupo]}), tal como están: el nombre debe empezar con «SERIES» o «DRAE» y el departamento. La página lee los datos que guarda cada gráfico, su tipo y sus series; cada archivo reemplaza solo los gráficos de su fuente (las SERIES o el libro del DRAE) y se ordenan juntos por capítulo y sector.`)
       : s.actualizar === "subir" ? cajaSubida("sub-" + grupo, `El Excel tal como llega de DIREPRO ${esc(r.nombre)}${grupo === "smn" ? " (con el año y el mes en el nombre: SMN_PESCA_AAAA-MM.xlsx)" : ""}, o el LONG o la base histórica del notebook. Queda guardado en la página.`)
-      : s.actualizar === "estad" ? cajaSubida("sub-estad", `El libro ESTAD de ${esc(r.nombre)} tal como está (${{ lor: "ESTADLO.xlsx: hojas 15.Export e 16.Import", smn: "ESTADSMN.xlsx: hoja 14.XLS", uca: "ESTADUCA.xlsx: hoja 15.XLS" }[grupo]}). La página lee solo las columnas de cada mes (no las de Var.% ni los acumulados del final) y reemplaza los meses que trae.`)
       : s.actualizar === "manu" ? cajaSubida("sub-manu", `El IVFM de ${esc(r.nombre)} tal como está (${{ lor: "IVFM-LO 2026 TOTAL.xlsx", smn: "IVFM-SM-2026 TOTAL.xlsx", uca: "IVFM-UCA-2026 TOTAL.xlsx" }[grupo]}): la página lee los índices mensuales de cada rama CIIU y su ponderación (columna D) y calcula el resto. Reemplaza los meses que trae; los meses en 0 (aún sin datos) no se guardan.`)
       : s.actualizar === "empleo" ? `<div class="grid2">${cajaScraper("empleo")}${cajaSubida("sub-emp", "El Excel que genera el notebook de EMPLEO en Colab (columnas AÑO, MES, REGIÓN, ACTIVIDAD_ECONOMICA, EMPLEO).")}</div>`
       : `<div class="vacio-caja"><b>Cómo entrará: ${esc(s.entra.toLowerCase())}.</b><span>Cuando se construya, aquí estarán su actualización y la carga del archivo del mes de ${esc(r.nombre)}.</span></div>`;
@@ -1839,7 +1614,7 @@
   function seccionComun() {
     let cuerpo = "";
     if (id === "panorama") {
-      const sects = ["pesca", "manu", "empleo", "expo", "impo", "gasto", "inversion"];
+      const sects = ["pesca", "manu", "empleo", "gasto", "inversion"];
       const acceso = (ir, t, d) => `<a class="acceso" data-ir="${ir}"><b>${t}</b><span>${d}</span></a>`;
       cuerpo = `<p class="lead">Por dónde empezar y en qué estado está cada sector de las tres regiones.</p>
         <h2 class="sub-t">¿Qué quieres hacer?</h2>
@@ -1860,8 +1635,6 @@
         ["Gasto corriente e inversión pública", "MEF, Consulta Amigable", "auto", "Nada: se baja solo el día 2 de cada mes. Si urge, usa el botón.", [...GASTO, ...INV], "tres-act-mef", "Scraper del MEF"],
         ["Empleo", "MTPE, Planilla Electrónica", "auto", "Nada: se baja solo los días 2 y 21. Si urge, usa el botón.", ["empleo"], "tres-act-empleo", "Scraper de empleo"],
         ["Pesca", "DIREPRO de cada región", "mano", "Subir el Excel que envía cada DIREPRO, tal como llega.", pescas, "tres-act-archivos", "Subir archivos"],
-        ["Exportaciones", "ANUAL_PRO_AAAA.xlsx actualizado (hoja ORIGEN y diccionarios)", "mano", "Actualizarlo en tu computadora y subirlo en Exportaciones → «Base mensual»: el mes pasa solo al ESTAD.", ["expo-estad"], "lor-expo", "Exportaciones"],
-        ["Importaciones (Loreto)", "Base mensual de SUNAT (M_AAAAMM.xlsx)", "mano", "Igual que exportaciones, en Importaciones → «Base mensual».", ["impo-estad"], "lor-impo", "Importaciones"],
         ["Manufactura", "IVFM de cada región", "mano", "Subir el IVFM del año (IVFM-LO / SM / UCA … TOTAL.xlsx).", ["manu-ivf"], "tres-act-archivos", "Subir archivos"],
         ["Gráficos DRAE", "SERIES de cada departamento", "mano", "Subir las SERIES solo cuando cambien.", null, "lor-drae", "Gráficos DRAE"],
       ];
@@ -1873,8 +1646,6 @@
         ["PIM", "Presupuesto Institucional Modificado: el presupuesto vigente del año. «Avance» es devengado ÷ PIM."],
         ["Var. % real", "Variación descontando la inflación, con el IPC de Lima que la página trae sola del BCRP."],
         ["VBP", "Valor Bruto de Producción de la pesca, a precios de 2007."],
-        ["ESTAD", "El libro Excel de la sucursal con las exportaciones e importaciones por grupo de productos. Los cuadros del sector externo salen de ahí."],
-        ["Base mensual", "La base de SUNAT del mes, operación por operación. En exportaciones llega en la hoja ORIGEN del ANUAL_PRO (con sus diccionarios) y el mes pasa solo al ESTAD; en importaciones la página la clasifica y propone el ESTAD del mes."],
         ["LONG", "Formato de tabla con una fila por dato (año, mes, región, valor): el más cómodo para tablas dinámicas."],
         ["SERIES / DRAE", "Los Excel de la sucursal con los gráficos de cada departamento. La página los redibuja con un formato uniforme."],
         ["Contraste", "Comparación entre lo guardado en la página y el total anual que publica el MEF, para detectar descargas incompletas."],
@@ -1882,7 +1653,7 @@
       ];
       cuerpo = `<p class="lead">Lo necesario para usar la página sin haberla construido: qué es, cómo moverse, qué hacer cada mes y qué significa cada término.</p>
         <h2 class="sub-t">Qué es</h2>
-        <div class="caja"><p>Esta página junta los datos con que se escribe la <b>Síntesis de Actividad Económica</b> de Loreto, San Martín y Ucayali, y con ellos arma los cuadros, gráficos y anexos del informe, listos para copiar a Word o descargar en Excel. Unos datos llegan solos (MEF y empleo); otros se suben cada mes (pesca, exportaciones, importaciones).</p></div>
+        <div class="caja"><p>Esta página junta los datos con que se escribe la <b>Síntesis de Actividad Económica</b> de Loreto, San Martín y Ucayali, y con ellos arma los cuadros, gráficos y anexos del informe, listos para copiar a Word o descargar en Excel. Unos datos llegan solos (MEF y empleo); otros se suben cada mes (pesca y manufactura).</p></div>
         <h2 class="sub-t">Cómo moverse</h2>
         <div class="pasos"><div><i>1</i><b>Arriba, la región</b><span>Loreto, San Martín o Ucayali muestran su informe. «Perú» reúne lo nacional y lo común (ríos de todo el país, MEF de los 25 departamentos, empleo de las 26 regiones) y además: actualizar datos, subir archivos, descargas de varios departamentos y esta guía.</span></div>
           <div><i>2</i><b>A la izquierda, el índice</b><span>Sigue los capítulos de la síntesis. El punto <span class="dot ok"></span> indica que el sector ya tiene datos; <span class="dot vacio"></span>, que todavía falta cargarlos.</span></div>
@@ -1952,7 +1723,7 @@
     else if (id === "act-empleo") cuerpo = cajaScraper("empleo");
     else if (id === "act-archivos") cuerpo = cajaSubida("sub-todo", "La página reconoce de qué sector y región es cada archivo. Se reemplazan los meses y departamentos que traigan; lo demás se conserva.",
       [["MEF", "El .zip de Fiscal/Scrapeo/output, los CSV del scraper o PIM_Funcion.xlsx"], ["Pesca", "Los Excel de las DIREPRO o los LONG de los notebooks"],
-       ["Empleo", "El Excel del scraper del MTPE (total o por sectores)"], ["Exportaciones e importaciones", "El ESTAD de la región (ESTADLO, ESTADSMN, ESTADUCA)"],
+       ["Empleo", "El Excel del scraper del MTPE (total o por sectores)"],
        ["Gráficos DRAE", "Las SERIES de la región y el libro de gráficos del DRAE"],
        ["IPC de Lima", "El Excel del INEI (n01_indice-precios_al_consumidor-lm_….xlsx), para la variación real del gasto y la inversión"]]);
     else if (id === "estado") {
@@ -2000,16 +1771,12 @@
     if ($("emp-tot")) empleoTotales("et");
     if ($("emp-sec")) empleoTotales("es");
     Object.keys(paneles).forEach((k) => { if (k.startsWith("p-")) atarPanel(k); });
-    ["sub-todo", "sub-emp", "sub-manu", "sub-lor", "sub-smn", "sub-uca", "sub-estad", "sub-sunat", "sub-impo", "sub-series", "sub-ipc"].forEach(atarSubida);
+    ["sub-todo", "sub-emp", "sub-manu", "sub-lor", "sub-smn", "sub-uca", "sub-series", "sub-ipc"].forEach(atarSubida);
     atarScraper("mef"); atarScraper("empleo");
     if ($("arch-mef")) cajaArchivosMef($("arch-mef"));
     if ($("cuadros-empleo")) cuadrosEmpleo(REG[grupo], $("cuadros-empleo"), asisPeriodo("empleo"));
     if ($("cuadros-manu")) cuadrosManu(REG[grupo], $("cuadros-manu"), asisPeriodo("manu"));
     if ($("cuadros-pesca")) cuadrosPesca(REG[grupo], $("cuadros-pesca"));
-    if ($("sunat-expo")) sunatExpo(REG[grupo], $("sunat-expo"));
-    if ($("resumen-sunat")) resumenSunat(REG[grupo], $("resumen-sunat"), $("resumen-sunat").dataset.flujo || "expo");
-    if ($("base-impo")) baseImpo($("base-impo"));
-    if ($("cuadros-expo")) cuadrosExpo(REG[grupo], $("cuadros-expo"), $("cuadros-expo").dataset.flujo);
     if ($("cuadros-ejec")) cuadrosEjecucion($("cuadros-ejec").dataset.sector, REG[grupo], $("cuadros-ejec"));
     if ($("variaciones")) variacionesAlarmantes(REG[grupo], $("variaciones"));
     if ($("proyectos")) proyectosVariaciones(REG[grupo], $("proyectos"));

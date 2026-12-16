@@ -61,10 +61,10 @@ def test_el_invitado_ve_solo_lo_que_se_le_dio(sitio):
                 "/v1/hidrologia/estaciones?departamento=22", "/v1/hidrologia/estaciones?departamento=todos", "/v1/hidrologia/descargar?archivo=diario",
                 "/v1/hidrologia/descargar?archivo=todo", "/v1/hidrologia/crudo/indice", "/v1/drae?departamento=16",
                 "/v1/descargas/vista-previa?base=pesca-loreto,empleo&departamento=22&desde=2026-01&hasta=2026-02",
-                "/v1/descargas/vista-previa?base=expo-sunat&departamento=16&desde=2026-01&hasta=2026-02", "/v1/mef/archivos", "/v1/contraste/ejecucion?departamento=16"):
+                "/v1/mef/archivos", "/v1/contraste/ejecucion?departamento=16"):
         assert g.get(url).status_code == 403, url
     # administrar, subir, actualizar: nunca
-    for url in ("/v1/compartir", "/v1/estado/espacio", "/v1/ipc", "/v1/fiscal/archivos", "/v1/exportaciones/sunat?departamento=16"):
+    for url in ("/v1/compartir", "/v1/estado/espacio", "/v1/ipc", "/v1/fiscal/archivos"):
         assert g.get(url).status_code == 403, url
     assert g.post("/v1/cargas").status_code == 403 and g.post("/v1/hidrologia/crudo", json={"piezas": []}).status_code == 403
     assert g.post("/v1/compartir", json={"nombre": "x", "permisos": {"lor": ["pesca"]}}).status_code == 403
@@ -111,8 +111,8 @@ def test_vence_y_se_revoca(sitio):
 def test_crear_pide_datos_y_limpia_permisos(sitio):
     assert sitio.post("/v1/compartir", json={"nombre": "", "permisos": {"lor": ["pesca"]}}).status_code == 422
     assert sitio.post("/v1/compartir", json={"nombre": "X", "permisos": {}}).status_code == 422
-    assert sitio.post("/v1/compartir", json={"nombre": "X", "permisos": {"smn": ["hidro", "impo"], "otra": ["pesca"]}}).status_code == 422    # sectores que no existen en San Martín
-    assert sitio.post("/v1/compartir", json={"nombre": "X", "permisos": {"smn": ["impo", "pesca"]}}).status_code == 200
+    assert sitio.post("/v1/compartir", json={"nombre": "X", "permisos": {"smn": ["hidro", "expo"], "otra": ["pesca"]}}).status_code == 422    # sectores que no existen en San Martín
+    assert sitio.post("/v1/compartir", json={"nombre": "X", "permisos": {"smn": ["expo", "pesca"]}}).status_code == 200
     assert compartir.listar()[0]["permisos"] == {"smn": ["pesca"]}
     assert "huella" not in str(sitio.get("/v1/compartir").json())
 
