@@ -184,3 +184,19 @@ def test_que_region_y_que_mes_en_inversion_y_gasto(datos):
     assert j["respuesta"]["entendido"]["tema"] == "Por mes" and "mismo monto" in texto("en que mes se invirtio mas")
     # sin preguntar por regiones o meses, igual que antes
     assert datos.get("/v1/consulta", params={"q": "inversion de loreto", "sector": "inversion"}).json()["respuesta"]["entendido"]["tema"] is None
+
+
+def test_ultimos_meses_por_nivel_de_gobierno(datos):
+    """«¿Cuánto gastó Loreto en los últimos tres meses, en total y por nivel de gobierno?»: la suma de esos meses, no el
+    último mes ni el acumulado del año."""
+    j = datos.get("/v1/consulta", params={"q": "cuanto gastó loreto en los ultimos tres meses, en total y por nivel de gobierno",
+                                          "sector": "gasto", "departamento": "16"}).json()
+    r = j["respuesta"]
+    assert r["entendido"]["tema"] == "Por nivel de gobierno" and r["entendido"]["periodo"] == "Jul.-Set. 2026"
+    t = " ".join("".join(x["t"] for x in p) for p in r["parrafos"])
+    assert "en los últimos tres meses, de julio a setiembre de 2026" in t and "En total sumó S/ 252.0 millones" in t
+    niveles = [p for p in r["parrafos"] if p[0].get("li") == "ul"]
+    assert [p[0]["t"] for p in niveles] == ["Gobierno Nacional", "Gobiernos Regionales", "Gobiernos Locales"]
+    assert [p[2]["t"] for p in niveles] == ["S/ 51.0 millones", "S/ 84.0 millones", "S/ 117.0 millones"]      # suman el total
+    assert "Total mes a mes: Jul. S/ 84.0 mill.; Ago. S/ 84.0 mill.; Set. S/ 84.0 mill." in t
+    assert "De enero a" not in t                                                       # no el acumulado del año
