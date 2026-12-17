@@ -1,0 +1,127 @@
+# Corrección automática de la corrida mensual del scraper del MEF: del 17 al 20 de cada mes, a las 07:47 de Lima, una vez
+# que la corrida del año en curso (día 16, o su reintento de «Fiscal · respaldo») terminó bien, revisa lo que quedó fuera de
+# los parámetros y vuelve a raspar solo eso (FISCAL/automatizacion/consulta_amigable/correccion_auto.py):
+#   · base fiscal de Loreto, San Martín y Ucayali: los niveles que en el «Contraste» salen «revisar» frente al MEF por más
+#     del umbral (S/ 200) y las consultas que fallaron tras reintentar en la última corrida → corrección dirigida;
+#   · los tres archivos de los 25 departamentos: lo mismo que el botón «Corregir» de la página (más de S/ 200, o sin
+#     control o sin datos en los PIM) y las funciones del detalle municipal que quedaron sin bajar → remiendo.
+# Si todo está dentro de los parámetros, no lanza nada. Si la corrección falla o algo sigue fuera, lo intenta de nuevo al
+# día siguiente, hasta el 20. No lanza nada mientras corra otra corrida del mismo grupo (para no sacar de la cola a la que
+# espera, p. ej. «Fiscal · año anterior»): lo deja para el día siguiente.
+#   · a mano: Actions → «Fiscal · corrección automática» → Run workflow (con «solo revisar», muestra el plan sin lanzar)
+# Requiere el secreto DATABASE_URL.
+name: Fiscal · corrección automática
+
+on:
+  schedule:
+    - cron: "47 12 17-20 * *"      # días 17 a 20: 12:47 UTC = 07:47 en Lima (después del respaldo de las 06:17)
+  workflow_dispatch:
+    inputs:
+      umbral:
+        description: "Diferencia con el MEF (soles) desde la que se corrige"
+        type: string
+        default: "200"
+      solo_revisar:
+        description: "Solo revisar: muestra lo que corregiría, sin lanzar nada"
+        type: boolean
+        default: false
+
+concurrency:
+  group: fiscal-corregir
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+  actions: write
+
+jobs:
+  corregir:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Revisar la corrida del mes
+        id: estado
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+        run: |
+          dia=$((10#$(date -u +%d)))
+          if [ "$dia" -ge 16 ]; then desde=$(date -u +%Y-%m-16T00:00:00Z); else desde=$(date -u -d "$(date -u +%Y-%m-01) -1 month" +%Y-%m-16T00:00:00Z); fi
+          corridas() { gh api "repos/$REPO/actions/workflows/$1/runs?per_page=100&created=>=$desde" --jq '.workflow_runs'; }
+          corridas fiscal_scraper.yml > scraper.json
+          corridas fiscal_anio_anterior.yml > anterior.json
+          corridas fiscal_archivos.yml > archivos.json
+          base=$(jq -c '[.[] | select(.display_title == "Scraper del MEF · año en curso" and .conclusion == "success")] | sort_by(.created_at) | last // empty' scraper.json)
+          if [ -z "$base" ]; then
+            echo "La corrida del año en curso de este mes todavía no terminó bien: la reintenta «Fiscal · respaldo». Nada que corregir aún."
+            echo "listo=false" >> "$GITHUB_OUTPUT"; exit 0
+          fi
+          id=$(jq -r .id <<<"$base"); creada=$(jq -r .created_at <<<"$base")
+          echo "Corrida del mes: $id ($creada)"
+          echo "listo=true" >> "$GITHUB_OUTPUT"
+          activas='[.[] | select(.status != "completed")] | length'
+          echo "scraper_ocupado=$([ $(( $(jq "$activas" scraper.json) + $(jq "$activas" anterior.json) )) -gt 0 ] && echo true || echo false)" >> "$GITHUB_OUTPUT"
+          echo "archivos_ocupado=$([ "$(jq "$activas" archivos.json)" -gt 0 ] && echo true || echo false)" >> "$GITHUB_OUTPUT"
+          # Los errores registrados en esa corrida cuentan solo si después no se lanzó ya una corrección (dirigida o remiendo)
+          despues=$(jq --arg c "$creada" '[.[] | select(.created_at > $c and (.display_title | test("corrección")))] | length' scraper.json)
+          remiendos=$(jq --arg c "$creada" '[.[] | select(.created_at > $c and (.display_title | test("funciones|dev-municipalidad · [0-9]")))] | length' archivos.json)
+          mkdir -p registros
+          if [ "$despues" -eq 0 ] || [ "$remiendos" -eq 0 ]; then
+            gh run download "$id" --repo "$REPO" --pattern "scrapeo-output-*" --dir registros/descarga || echo "::warning::No se pudieron bajar los CSV de la corrida $id"
+            [ "$despues" -eq 0 ] || find registros/descarga -name "LOG Scraper*" -delete 2>/dev/null || true
+            [ "$remiendos" -eq 0 ] || find registros/descarga -name "HUECOS*" -delete 2>/dev/null || true
+          fi
+
+      - uses: actions/setup-python@v5
+        if: steps.estado.outputs.listo == 'true'
+        with:
+          python-version: "3.11"
+          cache: pip
+          cache-dependency-path: PAGINA/requirements.txt
+
+      - name: Instalar librerías
+        if: steps.estado.outputs.listo == 'true'
+        run: pip install -r PAGINA/requirements.txt
+
+      - name: Armar el plan de corrección
+        if: steps.estado.outputs.listo == 'true'
+        env:
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+          UMBRAL: ${{ inputs.umbral || '200' }}
+        run: python FISCAL/automatizacion/consulta_amigable/correccion_auto.py --umbral "$UMBRAL" --registros registros --salida plan.json
+
+      - name: Lanzar las correcciones
+        if: steps.estado.outputs.listo == 'true' && !inputs.solo_revisar
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          SCRAPER_OCUPADO: ${{ steps.estado.outputs.scraper_ocupado }}
+          ARCHIVOS_OCUPADO: ${{ steps.estado.outputs.archivos_ocupado }}
+        run: |
+          if jq -e '.dirigida' plan.json > /dev/null; then
+            if [ "$SCRAPER_OCUPADO" = "true" ]; then
+              echo "::notice::Hay una corrida del scraper en marcha o en cola: la corrección dirigida queda para mañana."
+            else
+              d() { jq -r ".dirigida.$1" plan.json; }
+              gh api -X POST "repos/$REPO/actions/workflows/fiscal_scraper.yml/dispatches" -f ref=main \
+                -f "inputs[desde]=$(d desde)" -f "inputs[hasta]=$(d hasta)" -f "inputs[niveles]=$(d niveles)" \
+                -f "inputs[bloques]=$(d bloques)" -f "inputs[regiones]=$(d regiones)"
+              echo "::notice::Corrección dirigida lanzada: $(d niveles) · $(d bloques) · $(d regiones)"
+            fi
+          fi
+          n=$(jq '.archivos | length' plan.json)
+          if [ "$n" -gt 0 ] && [ "$ARCHIVOS_OCUPADO" = "true" ]; then
+            echo "::notice::Hay una corrida de los archivos del MEF en marcha o en cola: los remiendos quedan para mañana."
+          elif [ "$n" -gt 0 ]; then
+            for i in $(seq 0 $((n - 1))); do
+              a() { jq -r ".archivos[$i].$1" plan.json; }
+              args=(-f ref=main -f "inputs[archivo]=$(a archivo)" -f "inputs[desde]=$(a desde)" -f "inputs[hasta]=$(a hasta)"
+                    -f "inputs[departamentos]=$(a departamentos)")
+              [ -n "$(a funciones)" ] && args+=(-f "inputs[funciones]=$(a funciones)")
+              gh api -X POST "repos/$REPO/actions/workflows/fiscal_archivos.yml/dispatches" "${args[@]}"
+              echo "::notice::Remiendo lanzado: $(a archivo) · $(a departamentos)"
+              sleep 5
+            done
+          fi

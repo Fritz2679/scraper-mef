@@ -15,6 +15,7 @@ FISCAL/
 │   │   └── datos_abiertos.py             Scraper 2.0: gasto, ingresos y proyectos desde los datos abiertos del MEF
 │   ├── consulta_amigable/            PROCESO PRINCIPAL (día 16 de cada mes, 06:00)
 │   │   ├── scraper_servidor.py           corre Fiscal_Scraper y carga lo descargado en la base (Neon)
+│   │   ├── correccion_auto.py            días 17 a 20: vuelve a raspar lo que quedó fuera de los parámetros
 │   │   ├── ingresos_mef.py               ingresos de los Gobiernos Regionales y Locales (Consulta Amigable de Ingresos)
 │   │   ├── gasto_funcion.py              devengado por función de un departamento y periodo (CSV, sin tocar la base)
 │   │   └── prueba_mef.py                 prueba de conexión con la Consulta Amigable (no guarda nada)

@@ -137,6 +137,11 @@ en el notebook, el servidor usa el cambio.
 
 - **Solo:** el día 16 de cada mes a las 6:00 a. m.: año en curso hasta el último mes cerrado (el MEF sigue
   ajustando los meses anteriores, por eso se vuelve a bajar todo el año).
+- **Si falla:** «Fiscal · respaldo» la vuelve a lanzar el mismo día 16 (cada 2 horas) y del 17 al 20, una vez al día; si
+  ya terminó bien, no la repite. El 20 es el último día.
+- **Corrección automática:** del 17 al 20, «Fiscal · corrección automática» (`fiscal_corregir.yml`) revisa lo que quedó
+  fuera de los parámetros (más de S/ 200 de diferencia con el MEF en el «Contraste» o en el control de los tres archivos,
+  consultas que fallaron, funciones del detalle municipal sin bajar) y vuelve a raspar solo eso. Si todo cuadra, no lanza nada.
 - **A mano:** botón «Actualizar desde el MEF» en «Actualizar base de datos» (eliges el periodo; vacío = año en curso),
   o en GitHub: Actions → «Fiscal · scraper del MEF» → Run workflow. La prueba rápida (un mes, solo Loreto) no carga
   nada en la base.
