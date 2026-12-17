@@ -25,7 +25,6 @@ def cliente(tmp_path, monkeypatch):
     ("/v1/ejecucion/estad", b"departamento=16&formato=xlsx", True),
     ("/v1/cuadros/ejecucion", b"departamento=16&formato=xlsx", True),
     ("/v1/cuadros/ejecucion", b"departamento=16", False),
-    ("/v1/importaciones/estad.xlsx", b"periodo=2026-01", True),
     ("/v1/cargas", b"", True),
     ("/v1/estado", b"", False),
     ("/salud", b"", False),

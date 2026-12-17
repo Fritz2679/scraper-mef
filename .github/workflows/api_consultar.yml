@@ -1,6 +1,6 @@
 # Consulta de solo lectura al API publicado: imprime la respuesta (JSON) de una ruta GET /v1/… en el registro.
 # Sirve para revisar datos de la página sin entrar a ella (p. ej. los cuadros de un sector para redactar la síntesis).
-#   · a mano: Actions → «API · consultar» → Run workflow, con la ruta (p. ej. /v1/cuadros/pesca?departamento=16&periodo=2025-12)
+#   · a mano: Actions → «API · consultar» → Run workflow, con la ruta (p. ej. /v1/cuadros/empleo?departamento=16&periodo=2025-12)
 # Usa los secretos ESTUDIOS_API_URL, ESTUDIOS_API_USUARIO y ESTUDIOS_API_CLAVE.
 name: API · consultar
 

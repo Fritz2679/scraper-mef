@@ -76,11 +76,6 @@ def test_frases_de_gasto_e_inversion(frase, pagina, esperado):
 
 # frase -> sector que debe entender el asistente
 SECTORES = [
-    ("cuanto se exportó", "expo"), ("cuánto exportamos en octubre", "expo"), ("esportasiones de loreto", "expo"),
-    ("expo del mes", "expo"), ("cuanto se importó", "impo"), ("importasiones", "impo"),
-    ("cuanto petroleo se produjo", "hidro"), ("cuánto produjo el lote 95", "hidro"), ("barriles del lote 8", "hidro"),
-    ("canon petrolero", "hidro"), ("petrolio de loreto", "hidro"),
-    ("cuanto se pescó", "pesca"), ("pescado en marzo", "pesca"), ("peses ornamentales", "pesca"),
     ("como va la manufactura", "manu"), ("manufatura primaria", "manu"), ("las fabricas", "manu"),
     ("cuantos trabajadores hay", "empleo"), ("como esta la chamba", "empleo"), ("enpleo formal", "empleo"),
     ("cuanto se invirtio", "fiscal"), ("cuanto se ejecutó del presupuesto", "fiscal"),
@@ -159,7 +154,7 @@ def test_errores_de_dedo_en_masa():
     pos = {c: (i, j + 0.3 * i) for i, f in enumerate(filas) for j, c in enumerate(f)}
     vec = lambda c: [d for d, (y, x) in pos.items() if c in pos and d != c and d.isalpha() and abs(y - pos[c][0]) <= 1 and abs(x - pos[c][1]) <= 1.1]
     palabras = ["inversion", "gasto", "corriente", "loreto", "ucayali", "noviembre", "setiembre", "educacion", "salud",
-                "transporte", "ejecucion", "exportaciones", "proyectos", "regional", "pesca", "manufactura", "hidrocarburos"]
+                "transporte", "ejecucion", "exportaciones", "proyectos", "regional", "pesca", "manufactura"]
     bien = mal = 0
     for w in palabras:
         base = consulta.corregir(f"cuanto {w} en 2025")[0]

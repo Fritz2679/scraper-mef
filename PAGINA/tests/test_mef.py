@@ -1,5 +1,4 @@
 """Botón «Actualizar desde el MEF»: lanza el scraper en GitHub Actions (sin GitHub de verdad: se simulan sus respuestas)."""
-import os
 
 import pytest
 
@@ -264,7 +263,7 @@ def test_huecos_y_remiendo_conservan_lo_guardado(cliente, monkeypatch):
     # 2) corrida con el transporte fallido: el hueco conserva los 5000
     r = cliente.post("/v1/cargas", files=[("archivos", ("b.zip", zip_de({
         f"{dev}.csv": _csv(pd.DataFrame([fila("22: EDUCACION", "MUNI A", 310.0)])),
-        f"output/DEVENGADO/CARPETA DE CONTROL/HUECOS Funcion.Municipalidad 2025 - Mes 11.csv": _csv(pd.DataFrame([
+        "output/DEVENGADO/CARPETA DE CONTROL/HUECOS Funcion.Municipalidad 2025 - Mes 11.csv": _csv(pd.DataFrame([
             dict(AÑO=2025, MES=11, COD_DEPTO="02", COD_FUNCION="15", ERROR="ConnectionError")])),
         f"{ctl}.csv": _csv(pd.DataFrame([dict(AÑO=2025, DEPARTAMENTO="02: ÁNCASH", COD_FUNCION="15", DEV_REF_ANUAL=5400.0),
                                          dict(AÑO=2025, DEPARTAMENTO="02: ÁNCASH", COD_FUNCION="22", DEV_REF_ANUAL=310.0)]))}), "application/zip"))])

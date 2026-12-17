@@ -86,7 +86,8 @@ def sustituir_colab():
     colab.drive = drive
     sys.modules["google.colab"], sys.modules["google.colab.drive"] = colab, drive
     try:
-        import IPython.display  # noqa: F401
+        from IPython import display as _display
+        del _display                                   # solo se comprueba que exista
     except ImportError:
         ipy, disp = types.ModuleType("IPython"), types.ModuleType("IPython.display")
         disp.display = lambda *x, **k: print(*x)

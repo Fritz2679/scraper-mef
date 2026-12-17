@@ -4,8 +4,6 @@ import io
 import pandas as pd
 
 from app.fiscal import consulta
-from tests.test_ejecucion import datos  # noqa: F401  (Loreto con gasto, inversión, PIM e IPC: 2025-01 a 2026-09)
-from tests.test_hidrocarburos import cliente  # noqa: F401
 
 
 def test_entiende_la_pregunta():
@@ -25,7 +23,7 @@ def _texto(r):
     return " ".join(t["t"] for p in r["respuesta"]["parrafos"] for t in p)
 
 
-def test_responde_con_las_cifras_de_los_cuadros(datos):  # noqa: F811
+def test_responde_con_las_cifras_de_los_cuadros(datos):
     c = datos.get("/v1/cuadros/ejecucion?departamento=16&sector=inversion&periodo=2026-06").json()["cuadros"]
     r = datos.get("/v1/fiscal/consulta", params={"q": "inversión de Loreto en junio de 2026", "departamento": "16"}).json()
     tot = c["niveles"][-1]
@@ -34,7 +32,7 @@ def test_responde_con_las_cifras_de_los_cuadros(datos):  # noqa: F811
     assert r["ir"] == {"departamento": "16", "sector": "inversion", "periodo": "2026-06", "comparar": "2025", "nivel": ""}
 
 
-def test_funcion_nivel_y_sin_datos(datos):  # noqa: F811
+def test_funcion_nivel_y_sin_datos(datos):
     r = datos.get("/v1/fiscal/consulta", params={"q": "inversión en educación del gobierno regional"}).json()
     assert r["respuesta"]["entendido"]["detalle"] == "Educación" and r["respuesta"]["entendido"]["nivel"] == "Gobiernos Regionales"
     c = datos.get("/v1/cuadros/ejecucion?departamento=16&sector=inversion&nivel=R").json()["cuadros"]
@@ -52,7 +50,7 @@ def test_funcion_nivel_y_sin_datos(datos):  # noqa: F811
 def test_invitado_solo_lo_compartido():
     from app import compartir
     assert compartir.permitido({"lor": ["inversion"]}, "GET", "/v1/fiscal/consulta", {"q": "x"})[0]
-    assert not compartir.permitido({"lor": ["pesca"]}, "GET", "/v1/fiscal/consulta", {"q": "x"})[0]
+    assert not compartir.permitido({"lor": ["manu"]}, "GET", "/v1/fiscal/consulta", {"q": "x"})[0]
     # la pregunta puede pedir otra región: el endpoint la revisa con depto_ok
     assert compartir.depto_ok({"lor": ["inversion"]}, "inversion", "16") and not compartir.depto_ok({"lor": ["inversion"]}, "inversion", "22")
 
@@ -70,7 +68,7 @@ def test_errores_de_escritura():
     assert q["correcciones"] == [] and not q["reconocido"]
 
 
-def test_charla_y_preguntas_que_no_se_entienden(datos):  # noqa: F811
+def test_charla_y_preguntas_que_no_se_entienden(datos):
     assert "Hola" in datos.get("/v1/fiscal/consulta", params={"q": "hola"}).json()["mensaje"]
     assert "Con gusto" in datos.get("/v1/fiscal/consulta", params={"q": "gracias!"}).json()["mensaje"]
     r = datos.get("/v1/fiscal/consulta", params={"q": "saldo de la deuda externa"}).json()
@@ -80,7 +78,7 @@ def test_charla_y_preguntas_que_no_se_entienden(datos):  # noqa: F811
     assert {"escrito": "lorto", "entendido": "loreto"} in r["correcciones"]
 
 
-def test_verbos_funciones_y_ultimos_meses(datos):  # noqa: F811
+def test_verbos_funciones_y_ultimos_meses(datos):
     # «invirtió» es inversión aunque la página sea la del gasto; «educación» es una función (solo la inversión la tiene)
     q = consulta.entender("Cuanto invirtió Loreto en educación en los últimos tres meses?", "16", "gasto")
     assert (q["sector"], q["item"], q["ultimos"]) == ("inversion", ["educacion"], 3)
@@ -105,7 +103,7 @@ _PROY = {"region": "Loreto", "periodo": "2026-09", "meses": ["2026-09"], "proyec
     {"nivel": "GOBIERNOS LOCALES", "diferencia": 45e6, "consultado": "Set-26", "nota": "Sin funciones", "funciones": []}]}
 
 
-def test_proyectos_que_explican_la_variacion(datos, monkeypatch):  # noqa: F811
+def test_proyectos_que_explican_la_variacion(datos, monkeypatch):
     from app import main
     monkeypatch.setattr(main, "proyectos", lambda d, p: _PROY)
     txt = lambda j: " ".join("".join(x["t"] for x in p) for p in j["respuesta"]["parrafos"])
@@ -122,7 +120,7 @@ def test_proyectos_que_explican_la_variacion(datos, monkeypatch):  # noqa: F811
     assert "No hay funciones con proyectos consultados" in txt(j)
 
 
-def test_cada_nivel_de_gobierno(datos):  # noqa: F811
+def test_cada_nivel_de_gobierno(datos):
     # «¿Cuánto varió cada nivel de gobierno?»: nacional, regional y local, cada uno con su variación y su peso
     for q in ["Cuanto varió cada nivel de gobierno?", "inversion por nivel de gobierno", "cuanto invirtio cada gobierno"]:
         assert consulta.entender(q, "16", "inversion")["tema"] == "niveles", q
@@ -136,7 +134,7 @@ def test_cada_nivel_de_gobierno(datos):  # noqa: F811
     assert len([p for p in j["respuesta"]["parrafos"] if p[0].get("li") == "ul"]) == 3   # solo el acumulado
 
 
-def test_cada_nivel_en_cada_anio(datos):  # noqa: F811
+def test_cada_nivel_en_cada_anio(datos):
     # la pregunta del usuario: el peso de cada nivel de gobierno, año por año
     q = "Cuanto representa la inversión de cada nivel de gobierno como porcentaje del total de la inversión en cada año?"
     p = consulta.entender(q, "16", "inversion")
@@ -157,7 +155,7 @@ def test_cada_nivel_en_cada_anio(datos):  # noqa: F811
     assert consulta.entender("inversion de los ultimos tres años", "16", "inversion")["ultimos_anios"] == 3
 
 
-def test_que_region_y_que_mes_en_inversion_y_gasto(datos):  # noqa: F811
+def test_que_region_y_que_mes_en_inversion_y_gasto(datos):
     """«¿Qué región invierte más?» compara Loreto y Ucayali (la mitad de los montos, el mismo IPC); «¿en qué mes…?», los meses."""
     from tests.test_api import _csv, zip_de
     from tests.test_ejecucion import scraper
@@ -186,3 +184,55 @@ def test_que_region_y_que_mes_en_inversion_y_gasto(datos):  # noqa: F811
     assert j["respuesta"]["entendido"]["tema"] == "Por mes" and "mismo monto" in texto("en que mes se invirtio mas")
     # sin preguntar por regiones o meses, igual que antes
     assert datos.get("/v1/consulta", params={"q": "inversion de loreto", "sector": "inversion"}).json()["respuesta"]["entendido"]["tema"] is None
+
+
+def test_ultimos_meses_por_nivel_de_gobierno(datos):
+    """«¿Cuánto gastó Loreto en los últimos tres meses, en total y por nivel de gobierno?»: la suma de esos meses, no el
+    último mes ni el acumulado del año."""
+    j = datos.get("/v1/consulta", params={"q": "cuanto gastó loreto en los ultimos tres meses, en total y por nivel de gobierno",
+                                          "sector": "gasto", "departamento": "16"}).json()
+    r = j["respuesta"]
+    assert r["entendido"]["tema"] == "Por nivel de gobierno" and r["entendido"]["periodo"] == "Jul.-Set. 2026"
+    t = " ".join("".join(x["t"] for x in p) for p in r["parrafos"])
+    assert "en los últimos tres meses, de julio a setiembre de 2026" in t and "En total sumó S/ 252.0 millones" in t
+    niveles = [p for p in r["parrafos"] if p[0].get("li") == "ul"]
+    assert [p[0]["t"] for p in niveles] == ["Gobierno Nacional", "Gobiernos Regionales", "Gobiernos Locales"]
+    assert [p[2]["t"] for p in niveles] == ["S/ 51.0 millones", "S/ 84.0 millones", "S/ 117.0 millones"]      # suman el total
+    assert "Total mes a mes: Jul. S/ 84.0 mill.; Ago. S/ 84.0 mill.; Set. S/ 84.0 mill." in t
+    assert "De enero a" not in t                                                       # no el acumulado del año
+
+
+def _q(datos, q, sector="gasto"):
+    r = datos.get("/v1/consulta", params={"q": q, "sector": sector, "departamento": "16"}).json()["respuesta"]
+    return r, " ".join("".join(x["t"] for x in p) for p in r["parrafos"]), [p for p in r["parrafos"] if p[0].get("li") == "ul"]
+
+
+def test_tramos_de_meses_y_comparaciones(datos):
+    """Simulaciones de preguntas por tramos de meses (los datos de prueba llegan a setiembre de 2026)."""
+    # «de julio a setiembre», «entre agosto y setiembre»: la suma del tramo, no el acumulado del año
+    r, t, _ = _q(datos, "cuanto se gastó de julio a setiembre")
+    assert r["entendido"]["periodo"] == "Jul.-Set. 2026" and "de julio a setiembre de 2026: S/ 252.0 millones" in t
+    r, t, _ = _q(datos, "gasto entre agosto y setiembre de 2026")
+    assert r["entendido"]["periodo"] == "Ago.-Set. 2026" and "S/ 168.0 millones" in t
+    # un tramo que no llega al último mes con datos no son «los últimos»
+    r, t, niv = _q(datos, "gasto del segundo trimestre de 2026 por nivel de gobierno")
+    assert "de abril a junio de 2026 (tres meses)" in t and "últimos" not in t and len(niv) == 3
+    # «de enero a setiembre» sigue siendo el acumulado
+    r, t, _ = _q(datos, "gasto de enero a setiembre por nivel")
+    assert "de enero a setiembre de 2026, frente al mismo periodo de 2025" in t
+    # un tramo que cruza de año; noviembre y diciembre de 2025 no tienen con qué compararse (no hay 2024)
+    r, t, _ = _q(datos, "gasto de noviembre de 2025 a febrero de 2026")
+    assert r["entendido"]["periodo"] == "Nov. 2025-Feb. 2026" and "S/ 318.0 millones; no se puede comparar" in t
+    r, t, _ = _q(datos, "gasto de los ultimos tres meses comparado con 2024")
+    assert "no se puede comparar con los mismos meses de 2024" in t
+
+
+def test_partidas_y_avance_por_nivel(datos):
+    r, t, niv = _q(datos, "bienes y servicios por nivel de gobierno")
+    assert r["entendido"]["detalle"] == "Bienes y servicios" and [p[0]["t"] for p in niv] == ["Gobierno Nacional", "Gobiernos Regionales", "Gobiernos Locales"]
+    assert "Gobierno Nacional — S/ 6.0 millones en setiembre" in t and "S/ 54.0 millones en el acumulado" in t
+    r, t, niv = _q(datos, "inversion en transporte por nivel de gobierno", "inversion")
+    assert "Gobiernos Regionales — sin datos de esa partida" in t                    # el regional invierte en educación
+    r, t, niv = _q(datos, "avance del pim por nivel de gobierno", "inversion")
+    assert "Avance del PIM de 2026 a setiembre, por nivel de gobierno (ritmo parejo: 75.0 %). En total, 55.0 %" in t
+    assert len(niv) == 3 and all("de un PIM de S/" in "".join(x["t"] for x in p) for p in niv)

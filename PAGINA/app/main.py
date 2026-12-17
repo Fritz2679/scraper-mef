@@ -1,4 +1,4 @@
-"""Departamento de estudios BCRP-IQT: API para descargar las bases de los scrapers del MEF y de pesca (DIREPRO). Corre con `uvicorn app.main:app`."""
+"""Departamento de estudios BCRP-IQT: API para descargar las bases de los scrapers del MEF y de empleo, y los cuadros de la síntesis. Corre con `uvicorn app.main:app`."""
 import asyncio
 import io
 import json
@@ -24,15 +24,12 @@ from sqlalchemy.exc import OperationalError
 from sqlalchemy.exc import TimeoutError as PoolLleno
 from starlette.background import BackgroundTask
 
-from . import almacen, archivos, asistente, bcrp_excel, carga, compartir, db
+from . import archivos, asistente, bcrp_excel, carga, compartir, db
 from .drae import drae
 from .empleo import empleo
-from .exportaciones import expo_cuadros, sunat_expo, sunat_impo
 from .fiscal import consulta, controles, ejecucion, estad_fiscal, ipc, mef
-from .hidrocarburos import hidrocarburos
 from .hidrologia import hidrologia
 from .manufactura import manufactura
-from .pesca import pesca_cuadros
 from .catalogo import BASES, DEPARTAMENTOS, GRUPOS, NIVELES
 
 app = FastAPI(title="Departamento de estudios BCRP-IQT", version="1.0", docs_url="/docs", redoc_url=None)
@@ -96,8 +93,8 @@ class TrabajosPesados:
     demás, incluso abrir una pestaña, quedaba esperando) y podían agotar la memoria y reiniciar el servidor. Los que
     sobran esperan su turno hasta ESPERA_S segundos; después reciben un 503 legible («el servidor está ocupado»)."""
     MAX_PESADOS, ESPERA_S = 2, 90
-    _RUTAS = ("/v1/descargas", "/v1/cargas", "/v1/ejecucion/estad", "/v1/exportaciones/sunat/", "/v1/importaciones/base/", "/v1/hidrologia/reporte", "/v1/hidrologia/paquete",
-              "/v1/hidrologia/descargar", "/v1/bcrp/excel", "/v1/hidrocarburos/archivos/descargar")
+    _RUTAS = ("/v1/descargas", "/v1/cargas", "/v1/ejecucion/estad", "/v1/hidrologia/reporte", "/v1/hidrologia/paquete",
+              "/v1/hidrologia/descargar", "/v1/bcrp/excel")
     _FORMATOS = re.compile(rb"(?:^|&)formato=(?:xlsx|csv|long|pptx|zip)(?:&|$)")
 
     _sem = (None, None)                                 # (bucle de eventos, semáforo): se crea con el primer trabajo pesado
@@ -408,7 +405,7 @@ def descargas(base: str = "", departamento: str = "", nivel: str = "", desde: st
 
 @app.post("/v1/cargas", dependencies=[Depends(acceso)])
 def cargas(archivos_subidos: list[UploadFile] = File(..., alias="archivos")):
-    """Carga los CSV del scraper (sueltos o la carpeta Scrapeo/output en un .zip), PIM_Funcion.xlsx o los Excel de pesca.
+    """Carga los CSV del scraper (sueltos o la carpeta Scrapeo/output en un .zip), PIM_Funcion.xlsx, el IVFM, el empleo o las SERIES.
 
     Sin `async`: FastAPI la corre en un hilo aparte, así la página (y /salud) sigue respondiendo mientras se procesa una
     carga larga. Cada archivo va de la subida a un archivo temporal, sin copiarse entero en la memoria."""
@@ -447,70 +444,6 @@ def drae_ocultar(departamento: str = Query(..., pattern="^(16|22|25)$"), orden: 
     if not drae.ocultar(departamento, orden, oculto):
         raise HTTPException(404, "No existe ese gráfico.")
     return {"ok": True, "oculto": oculto}
-
-
-@app.get("/v1/hidrocarburos/almacen", dependencies=[Depends(acceso)])
-def hidro_almacen():
-    """Lo que el flujo de hidrocarburos guarda en la página (archivos y MB de DATA y CONTROL), la última carga en las bases
-    y las últimas corridas del flujo en GitHub."""
-    salida = {"resumen": almacen.resumen(), "ultima": almacen.ultima(), "configurado": mef.configurado(), "corridas": []}
-    if mef.configurado():
-        try:
-            salida["corridas"] = mef.corridas(nombre="hidrocarburos")
-        except (mef.ErrorGitHub, OSError) as e:
-            salida["error"] = str(e)
-    return salida
-
-
-@app.post("/v1/hidrocarburos/cargar", dependencies=[Depends(acceso)])
-def hidro_cargar(todo: bool = False, origen: str = Query("botón de la página", max_length=60)):
-    """Vuelve a cargar en las bases los CSV nuevos o modificados del almacén (todos, con todo=true) y el mapa."""
-    try:
-        return almacen.sincronizar(origen=origen, todo=todo)
-    except almacen.SincronizacionEnCurso as e:
-        raise HTTPException(409, str(e))
-
-
-@app.post("/v1/hidrocarburos/actualizar", dependencies=[Depends(acceso)])
-def hidro_actualizar(modo: str = Query("diario", pattern="^(diario|mensual)$")):
-    """Lanza en GitHub Actions el flujo de hidrocarburos (PERUPETRO; mensual: también el canon municipal del MEF)."""
-    if not mef.configurado():
-        raise HTTPException(503, "Falta el token de GitHub (variable GITHUB_ACCIONES_TOKEN en Render).")
-    try:
-        mef.lanzar(nombre="hidrocarburos", inputs={"modo": modo})
-    except (mef.ErrorGitHub, OSError) as e:
-        raise HTTPException(502, str(e))
-    return {"lanzado": True, "modo": modo}
-
-
-@app.get("/v1/hidrocarburos/archivos", dependencies=[Depends(acceso)])
-def hidro_archivos():
-    """Carpetas y archivos del almacén de hidrocarburos (sin el contenido)."""
-    return {"archivos": almacen.arbol(), "raices": almacen.RAICES}
-
-
-@app.get("/v1/hidrocarburos/archivos/descargar", dependencies=[Depends(acceso)])
-def hidro_archivo(id: str = Query(..., max_length=80), formato: str = Query("original", pattern="^(original|xlsx)$")):
-    """Un archivo del almacén tal cual, o un CSV convertido a Excel (formato=xlsx). Los CSV están en UTF-8, pero algunos
-    visores (Google Sheets en el celular, Excel con doble clic) los leen como Latin-1 y muestran «AÃ‘O»: el Excel no tiene
-    ese problema."""
-    try:
-        nombre, contenido = almacen.descargar(id)
-    except FileNotFoundError:
-        raise HTTPException(404, "No hay ese archivo en el almacén.")
-    if nombre.lower().endswith(".csv") and formato == "xlsx":
-        try:
-            df = pd.read_csv(io.BytesIO(contenido), sep=None, engine="python", encoding="utf-8-sig")
-        except Exception as e:
-            raise HTTPException(422, f"No se pudo leer {nombre} como tabla: {e}")
-        if len(df) > 1_000_000:
-            raise HTTPException(422, f"{nombre} tiene {len(df):,} filas: pasa del límite de Excel. Bájalo en CSV.")
-        buf = io.BytesIO()
-        df.to_excel(buf, index=False, sheet_name=re.sub(r"[\\/*?:\[\]]", "", nombre[:-4])[:31] or "Hoja1")
-        return Response(buf.getvalue(), media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-                        headers=_adjunto(nombre[:-4] + ".xlsx"))
-    tipo = "text/csv; charset=utf-8" if nombre.lower().endswith(".csv") else "application/octet-stream"
-    return Response(contenido, media_type=tipo, headers=_adjunto(nombre))
 
 
 # ── Hidrología: nivel y caudal de los ríos (SENAMHI) ──
@@ -685,7 +618,7 @@ ARCHIVOS_MEF = {"dev-municipalidad": "inv-dev-municipalidad", "pim-funcion": "in
 
 @app.post("/v1/corridas/cancelar", dependencies=[Depends(acceso)])
 def corridas_cancelar(id: int = Query(..., ge=1)):
-    """Cancela una corrida en curso de un scraper de la página (MEF, 3 archivos, empleo, hidrocarburos, …) en GitHub Actions.
+    """Cancela una corrida en curso de un scraper de la página (MEF, 3 archivos, empleo, …) en GitHub Actions.
     La carga en la base se hace al final de cada corrida: lo cancelado no deja nada a medias."""
     if not mef.configurado():
         raise HTTPException(503, "Falta GITHUB_ACCIONES_TOKEN en Render para hablar con GitHub.")
@@ -783,8 +716,11 @@ def empleo_estado():
 
 @app.post("/v1/empleo/actualizar", dependencies=[Depends(acceso)])
 def empleo_actualizar(regiones: str = Query("TODAS", pattern=r"^[A-Za-zÁÉÍÓÚáéíóúÑñ ,]{3,300}$"),
-                      desde: str = Query("", pattern=r"^(|20\d\d)$"), sectores: bool = False):
-    """Lanza el scraper de empleo (Power BI del MTPE) en GitHub Actions; al terminar carga los datos en la base."""
+                      desde: str = Query("", pattern=r"^(|20[12]\d(-(0[1-9]|1[0-2]))?)$"), sectores: bool = False):
+    """Lanza el scraper de empleo (Power BI del MTPE) en GitHub Actions; al terminar carga los datos en la base.
+    desde: primer año (AAAA) o mes (AAAA-MM), de enero 2016 en adelante; vacío = 2025."""
+    if desde and desde[:4] < "2016":
+        raise HTTPException(422, "El tablero del MTPE empieza en enero 2016: elige ese mes o uno posterior.")
     if not mef.configurado():
         raise HTTPException(503, "Falta el token de GitHub (variable GITHUB_ACCIONES_TOKEN en Render).")
     try:
@@ -1083,33 +1019,39 @@ def _consulta_fiscal(inv, q, departamento, sector):
                 "ir": {"departamento": d, "sector": sec, "periodo": c["periodo"], "comparar": str(c["comparar"]), "nivel": c["nivel"] or ""}}
     v = ejecucion.variaciones(panel, _panel_muni(d), c["periodo"], str(c["comparar"])) if p["tema"] == "variaciones" else None
     serie = None
-    if p["ultimos"] and p["tema"] is None:
-        # «los últimos N meses»: el cuadro de cada mes (con su comparación con el mismo mes del año anterior)
+    if p["ultimos"] and p["tema"] in (None, "niveles"):
+        # «los últimos N meses» (en total o por nivel): el cuadro de cada mes (con su comparación con el mismo mes del año anterior)
         meses = [x for x in hay if x <= periodo][-p["ultimos"]:]
         serie = []
         for x in meses:
             try:
-                cx = c if x == periodo else ejecucion.cuadros(sec, panel, pim, ipc.serie(), f"{x // 100}-{x % 100:02d}", None, p["nivel"])
+                comp_x = str(comparar - (periodo // 100 - x // 100)) if comparar else None   # el mismo desfase de años
+                cx = c if x == periodo else ejecucion.cuadros(sec, panel, pim, ipc.serie(), f"{x // 100}-{x % 100:02d}", comp_x, p["nivel"])
             except ValueError:
                 continue
             serie.append((cx, consulta.fila_de(p, cx)[0]))
-    r = consulta.responder(p, c, region, v, serie)
+    por_nivel = None
+    if p["tema"] == "niveles" and p["item"] and not p["nivel"]:
+        # «bienes y servicios por nivel de gobierno»: el cuadro de cada nivel, para tomar en cada uno la misma partida
+        por_nivel = {}
+        for k in ejecucion.NIVELES:
+            try:
+                por_nivel[k] = ejecucion.cuadros(sec, panel, pim, ipc.serie(), c["periodo"], str(c["comparar"]), k)
+            except ValueError:
+                continue
+    r = consulta.responder(p, c, region, v, serie, por_nivel)
     return {"respuesta": r, "correcciones": corr, "ir": {"departamento": d, "sector": sec, "periodo": c["periodo"], "comparar": str(c["comparar"]), "nivel": c["nivel"] or ""},
             "sugerencias": consulta.sugerencias(sec)}
 
 
 MESES_NOMBRE = ejecucion.MESES
-_CUADRO_SECTOR = {"pesca": lambda d, per, comp: cuadro_pesca(d, per, comp, "json"),
-                  "hidro": lambda d, per, comp: cuadro_hidrocarburos(d, per, "json"),
-                  "manu": lambda d, per, comp: cuadro_manufactura(d, per, "json"),
-                  "empleo": lambda d, per, comp: cuadro_empleo(d, per, "json"),
-                  "expo": lambda d, per, comp: cuadro_exportaciones(d, per, "expo", "json"),
-                  "impo": lambda d, per, comp: cuadro_exportaciones(d, per, "impo", "json")}
+_CUADRO_SECTOR = {"manu": lambda d, per, comp: cuadro_manufactura(d, per, "json"),
+                  "empleo": lambda d, per, comp: cuadro_empleo(d, per, "json")}
 
 
 @app.get("/v1/consulta", dependencies=[Depends(acceso)])
 def consulta_sector(request: Request, q: str = Query("", max_length=300), departamento: str = Query("16", pattern=r"^\d{2}$"),
-                    sector: str = Query("", pattern="^(|pesca|hidro|manu|empleo|expo|impo|gasto|inversion)$")):
+                    sector: str = Query("", pattern="^(|manu|empleo|gasto|inversion)$")):
     """El asistente de la página, sin IA: responde con los cuadros del sector que nombra la pregunta o, si no nombra
     ninguno, del sector de la página abierta (departamento y sector). Gasto e inversión van a la consulta fiscal; el
     resto, a `asistente`. Un invitado solo recibe respuestas de lo que se le compartió."""
@@ -1150,6 +1092,11 @@ def consulta_sector(request: Request, q: str = Query("", max_length=300), depart
     sug = asistente.sugerencias(sec, lista0)
     ultimo = int(c0["ultimo"].replace("-", ""))
     consulta.aplicar_tiempo(p, ultimo)
+    if sec == "empleo" and not p["ultimos"] and p["tema"] is None:
+        # el empleo no tiene acumulado: «de enero a marzo», «el primer trimestre» son el promedio de esos meses
+        n = p.get("tramo") or (p["bloque"][1] if p.get("bloque") else None)
+        if n and n > 1:
+            p["ultimos"], p["vista"] = n, None
     c = c0
     if p["mes"] or p["anio"]:
         anio = p["anio"] or (ultimo // 100 if not p["mes"] or p["mes"] <= ultimo % 100 else ultimo // 100 - 1)
@@ -1159,9 +1106,8 @@ def consulta_sector(request: Request, q: str = Query("", max_length=300), depart
         if periodo > ultimo:
             return {"respuesta": None, "aviso": f"No hay datos de {que} de {MESES_NOMBRE[mes - 1].lower()} {anio} para {region}. El último mes con datos es {MESES_NOMBRE[ultimo % 100 - 1].lower()} {ultimo // 100}.",
                     "correcciones": corr, "sugerencias": sug}
-        comp = str(p["comparar"]) if sec == "pesca" and p["comparar"] and p["comparar"] < anio else ""
         try:
-            c = _CUADRO_SECTOR[sec](d, f"{anio}-{mes:02d}", comp).get("cuadros")
+            c = _CUADRO_SECTOR[sec](d, f"{anio}-{mes:02d}", "").get("cuadros")
         except (HTTPException, KeyError, ValueError):
             c = None
         if not c:
@@ -1180,6 +1126,9 @@ def consulta_sector(request: Request, q: str = Query("", max_length=300), depart
                 datos.append((DEPARTAMENTOS[dx].title().replace(" De ", " de "), cx))
         datos.sort(key=lambda x: x[0] != region)
         r = asistente.responder_regiones(p, sec, datos, c.get("dec"))
+        if p["ultimos"]:
+            r["parrafos"].append([{"t": f"Comparo las regiones en {MESES_NOMBRE[int(c['periodo'][5:]) - 1].lower()} de {c['periodo'][:4]}, el último mes del tramo; para los "
+                                        f"últimos meses de una región, pregúntalo sin «qué región»."}])
         return {"respuesta": r, "correcciones": corr, "sugerencias": sug,
                 "ir": {"departamento": d, "sector": sec, "periodo": c["periodo"], "comparar": str(c.get("comparar") or "")}}
     if p["tema"] == "meses":
@@ -1216,7 +1165,7 @@ def consulta_sector(request: Request, q: str = Query("", max_length=300), depart
             if fx and fx.get("mes_a") is not None:
                 serie.append((f"{ejecucion.MESES_CORTOS[x % 100 - 1]} {x // 100}", fx))
     r = asistente.responder(p, sec, c, region, serie)
-    if p["comparar"] and sec != "pesca":
+    if p["comparar"] and p["comparar"] != c["anio"] - 1:
         r["parrafos"].append([{"t": f"Este cuadro compara siempre con el año anterior ({c['anio'] - 1}), no con {p['comparar']}."}])
     return {"respuesta": r, "correcciones": corr, "sugerencias": sug,
             "ir": {"departamento": d, "sector": sec, "periodo": c["periodo"], "comparar": str(c.get("comparar") or "")}}
@@ -1236,209 +1185,10 @@ def _panel_muni(departamento):
     return ejecucion.panel_municipalidad(db.leer("inv-dev-municipalidad", [departamento], [], "1990-01", "2100-12"))
 
 
-_BASE_PESCA = {"16": "pesca-loreto", "22": "pesca-san-martin", "25": "pesca-ucayali"}
-
-
-@app.get("/v1/cuadros/pesca", dependencies=[Depends(acceso)])
-def cuadro_pesca(departamento: str = Query(..., pattern=r"^(16|22|25)$"), periodo: str = "", comparar: str = "",
-                 formato: str = Query("json", pattern="^(json|xlsx)$")):
-    """Producción pesquera de la región (VBP y volúmenes), mes y acumulado contra otro año, series del VBP y, en Loreto,
-    el Cuadro Nº 07."""
-    region = _ejecucion(departamento, periodo, comparar)
-    base_id = _BASE_PESCA[departamento]
-    df = db.leer(base_id, [departamento], [], "1990-01", "2100-12")
-    try:
-        c = pesca_cuadros.cuadros(base_id, df, periodo or None, comparar or None)
-    except ValueError as e:
-        raise HTTPException(422, str(e))
-    if c is None:
-        return {"region": region, "cuadros": None}
-    if formato == "xlsx":
-        return Response(pesca_cuadros.excel(region, c), media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-                        headers=_adjunto(f"Pesca {region} {c['periodo']} vs {c['comparar']}.xlsx"))
-    c.pop("_formato", None)
-    return {"region": region, "cuadros": c}
-
-
-@app.get("/v1/cuadros/exportaciones", dependencies=[Depends(acceso)])
-def cuadro_exportaciones(departamento: str = Query(..., pattern=r"^(16|22|25)$"), periodo: str = Query("", pattern=r"^(\d{4}-\d{2})?$"),
-                         flujo: str = Query("expo", pattern="^(expo|impo)$"), formato: str = Query("json", pattern="^(json|xlsx)$")):
-    """Exportaciones (o importaciones de Loreto) desde el ESTAD: cuadro de la síntesis, anexo y gráficos."""
-    if flujo == "impo" and departamento != "16":
-        raise HTTPException(422, "Las importaciones (aduana de Iquitos) solo están en el ESTAD de Loreto.")
-    region = _ejecucion(departamento, periodo, "")
-    df = db.leer(f"{flujo}-estad", [departamento], [], "1990-01", "2100-12")
-    c = expo_cuadros.cuadros(departamento, df, periodo or None, flujo)
-    if c is None:
-        return {"region": region, "cuadros": None}
-    if formato == "xlsx":
-        return Response(expo_cuadros.excel(region, c), media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-                        headers=_adjunto(f"{'Exportaciones' if flujo == 'expo' else 'Importaciones'} {region} {c['periodo']}.xlsx"))
-    return {"region": region, "cuadros": c}
-
-
-# ── Base mensual de SUNAT (sunat_expo.py): revisión, correcciones y paso al ESTAD ──
-def _depto_expo(departamento):
-    if departamento not in sunat_expo.CORTO:
-        raise HTTPException(422, "departamento: 16, 22 o 25.")
-
-
 def _periodo_expo(periodo):
     if not _RE_PERIODO.match(periodo or ""):
         raise HTTPException(422, f"Periodo no válido: {periodo!r} (formato AAAA-MM).")
     return int(periodo[:4]), int(periodo[5:7])
-
-
-@app.get("/v1/exportaciones/sunat", dependencies=[Depends(acceso)])
-def sunat_revision(departamento: str, periodo: str = ""):
-    """Estado de la base de SUNAT de la región: filas por estado, empresas por verificar, partidas sin clasificar,
-    productos que van a «Resto», el ESTAD propuesto contra el cargado, y destinos, aduanas y empresas del mes."""
-    _depto_expo(departamento)
-    return _json({"revision": sunat_expo.revision(departamento, periodo or None)})
-
-
-# ── Importaciones por la aduana de Iquitos (sunat_impo.py): base mensual, revisión, paso al ESTAD y resumen ──
-def _json(x):
-    """A JSON: los números de numpy como números y los NaN (celdas vacías) como null."""
-    def limpio(v):
-        if isinstance(v, dict):
-            return {k: limpio(w) for k, w in v.items()}
-        if isinstance(v, (list, tuple)):
-            return [limpio(w) for w in v]
-        if hasattr(v, "item"):
-            v = v.item()
-        return None if isinstance(v, float) and v != v else v
-    return json.loads(json.dumps(limpio(x), default=str))
-
-
-@app.get("/v1/importaciones/base", dependencies=[Depends(acceso)])
-def impo_revision(periodo: str = ""):
-    return _json({"revision": sunat_impo.revision(periodo or None)})
-
-
-@app.post("/v1/importaciones/base/{tabla}", dependencies=[Depends(acceso)])
-def impo_corregir(tabla: str, cuerpo: dict = Body(...)):
-    """Correcciones: empresas (razón social) o partidas (categoría manual y nombre común). Luego se reprocesa la base."""
-    filas = cuerpo.get("filas")
-    if not isinstance(filas, list):
-        raise HTTPException(422, "Falta la lista «filas».")
-    # solo se reprocesan las filas que la corrección toca (los RUC o las partidas): antes, la base entera cada vez
-    if tabla == "empresas":
-        sunat_impo.actualizar_empresas(filas)
-        return {"filas": sunat_impo.reprocesar("RUC", [re.sub(r"\D", "", str(f.get("RUC") or "")) for f in filas]), "parcial": True}
-    if tabla == "partidas":
-        sunat_impo.actualizar_partidas(filas)
-        return {"filas": sunat_impo.reprocesar("PARTIDA", [re.sub(r"\D", "", str(f.get("PARTIDA") or "")).zfill(10) for f in filas]), "parcial": True}
-    if tabla == "nombres":
-        sunat_impo.asignar_nombres(filas)
-        originales = {f.get("original") for f in filas if f.get("original")}
-        part = sunat_impo.leer_tabla("partidas")
-        return {"filas": sunat_impo.reprocesar("PARTIDA", part.loc[part["PRODUCTO"].isin(originales), "PARTIDA"].astype(str)), "parcial": True}
-    raise HTTPException(404, f"No hay tabla {tabla!r}.")
-
-
-@app.post("/v1/importaciones/estad", dependencies=[Depends(acceso)])
-def impo_pasar(periodo: str):
-    a, m = _periodo_expo(periodo)
-    try:
-        return {"filas": sunat_impo.pasar_al_estad(a, m)}
-    except ValueError as e:
-        raise HTTPException(422, str(e))
-
-
-@app.get("/v1/importaciones/estad.xlsx", dependencies=[Depends(acceso)])
-def impo_propuesta_excel(periodo: str):
-    a, m = _periodo_expo(periodo)
-    return Response(sunat_impo.excel_propuesta(a, m), media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-                    headers=_adjunto(f"ESTAD propuesto importaciones {periodo}.xlsx"))
-
-
-@app.get("/v1/exportaciones/diccionarios.xlsx", dependencies=[Depends(acceso)])
-def expo_diccionarios():
-    """Los diccionarios de exportaciones (PARTIDA, PROD_UNICOS, EMPRESAS, PAISES, ADUANA, reglas, equivalencias y
-    condiciones) en un Excel para editarlos en bloque; se vuelve a subir en «Base mensual»."""
-    return Response(sunat_expo.diccionarios_excel(), media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-                    headers=_adjunto("Diccionarios exportaciones.xlsx"))
-
-
-@app.get("/v1/importaciones/diccionarios.xlsx", dependencies=[Depends(acceso)])
-def impo_diccionarios():
-    return Response(sunat_impo.diccionarios_excel(), media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-                    headers=_adjunto("Diccionarios importaciones.xlsx"))
-
-
-@app.get("/v1/importaciones/resumen", dependencies=[Depends(acceso)])
-def impo_resumen(periodo: str = ""):
-    return _json({"resumen": sunat_impo.resumen(periodo or None)})
-
-
-@app.get("/v1/exportaciones/resumen", dependencies=[Depends(acceso)])
-def sunat_resumen(departamento: str, periodo: str = ""):
-    """Resumen de la base de SUNAT para la síntesis: total, productos, destinos, aduanas y empresas del mes y de
-    enero-mes (filas ok), y el borrador de los párrafos de mercados y aduanas."""
-    _depto_expo(departamento)
-    return _json({"resumen": sunat_expo.resumen(departamento, periodo or None)})
-
-
-@app.post("/v1/exportaciones/sunat/{tabla}", dependencies=[Depends(acceso)])
-def sunat_corregir(tabla: str, cuerpo: dict = Body(...)):
-    """Correcciones de la revisión: empresas (BORRAR PARA, nota), partidas (tipo, categoría, producto), equivalencias
-    (producto -> fila del ESTAD) o reglas de limpieza (la lista completa). Luego se vuelve a procesar toda la base."""
-    filas = cuerpo.get("filas")
-    if not isinstance(filas, list):
-        raise HTTPException(422, "Falta la lista «filas».")
-    # solo se reprocesan las filas que la corrección toca (empresas, partidas, descripciones); el resto, toda la base
-    solo = None
-    try:
-        if tabla == "empresas":
-            sunat_expo.actualizar_empresas(filas)
-            solo = ("RUC", [re.sub(r"\D", "", str(f.get("RUC") or "")) for f in filas])
-        elif tabla == "partidas":
-            sunat_expo.actualizar_partidas(filas)
-            solo = ("PARTIDA", [re.sub(r"\D", "", str(f.get("PARTIDA") or "")).zfill(10) for f in filas])
-        elif tabla == "equivalencias":
-            sunat_expo.actualizar_equivalencias(filas)
-        elif tabla == "reglas":
-            sunat_expo.guardar_tabla("reglas", pd.DataFrame([f for f in filas if str(f.get("valor") or "").strip()], columns=sunat_expo.TABLAS["reglas"]))
-        elif tabla == "condiciones":
-            sunat_expo.guardar_tabla("condiciones", pd.DataFrame([f for f in filas if str(f.get("contiene") or "").strip()], columns=sunat_expo.TABLAS["condiciones"]))
-        elif tabla == "nombres":
-            sunat_expo.asignar_nombres(filas)
-            solo = ("DESCRIPCION", [d for f in filas if str(f.get("nombre") or "").strip() for d in (f.get("descripciones") or [])])
-        elif tabla == "unificar":
-            descs = []
-            for f in filas:
-                descs += sunat_expo.unificar(f.get("contiene"), f.get("nombre"))
-            solo = ("DESCRIPCION", descs)
-        elif tabla == "terminos":
-            sunat_expo.guardar_tabla("terminos", pd.DataFrame([f for f in filas if str(f.get("contiene") or "").strip() and str(f.get("nombre") or "").strip()],
-                                                              columns=sunat_expo.TABLAS["terminos"]))
-        else:
-            raise HTTPException(404, f"No hay tabla {tabla!r}.")
-    except ValueError as e:
-        raise HTTPException(422, str(e))
-    if solo is not None:
-        return {"filas": sunat_expo.reprocesar(*solo), "parcial": True}
-    return {"filas": sunat_expo.reprocesar()}
-
-
-@app.post("/v1/exportaciones/sunat-estad", dependencies=[Depends(acceso)])
-def sunat_pasar(departamento: str, periodo: str):
-    """Pasa el ESTAD propuesto (desde las filas ok de SUNAT) del mes a la base del ESTAD de la región."""
-    _depto_expo(departamento)
-    a, m = _periodo_expo(periodo)
-    try:
-        return {"filas": sunat_expo.pasar_al_estad(departamento, a, m)}
-    except ValueError as e:
-        raise HTTPException(422, str(e))
-
-
-@app.get("/v1/exportaciones/sunat-estad.xlsx", dependencies=[Depends(acceso)])
-def sunat_propuesta_excel(departamento: str, periodo: str):
-    _depto_expo(departamento)
-    a, m = _periodo_expo(periodo)
-    return Response(sunat_expo.excel_propuesta(departamento, a, m), media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-                    headers=_adjunto(f"ESTAD propuesto {sunat_expo.CORTO[departamento]} {periodo}.xlsx"))
 
 
 @app.get("/v1/variaciones", dependencies=[Depends(acceso)])
@@ -1519,30 +1269,6 @@ def fiscal_procesar():
     return {"lanzado": True}
 
 
-@app.post("/v1/exportaciones/padron", dependencies=[Depends(acceso)])
-def expo_padron():
-    """Lanza en GitHub Actions la búsqueda de razón social de los RUC nuevos en el padrón reducido de SUNAT
-    (EXPORT/automatizacion/padron_ruc.py: baja el padrón, unos 300 MB, y completa la tabla de empresas)."""
-    if not mef.configurado():
-        raise HTTPException(503, "Falta el token de GitHub (variable GITHUB_ACCIONES_TOKEN en Render).")
-    try:
-        mef.lanzar(nombre="padron", inputs={})
-    except (mef.ErrorGitHub, OSError) as e:
-        raise HTTPException(502, str(e))
-    return {"lanzado": True, "pendientes": len(set(sunat_expo.pendientes_ruc()) | set(sunat_impo.pendientes_ruc()))}
-
-
-@app.get("/v1/exportaciones/padron", dependencies=[Depends(acceso)])
-def expo_padron_corridas():
-    corr = []
-    if mef.configurado():
-        try:
-            corr = mef.corridas(3, nombre="padron")
-        except (mef.ErrorGitHub, OSError):
-            corr = []
-    return {"configurado": mef.configurado(), "pendientes": sorted(set(sunat_expo.pendientes_ruc()) | set(sunat_impo.pendientes_ruc())), "corridas": corr}
-
-
 @app.get("/v1/ipc", dependencies=[Depends(acceso)])
 def ipc_estado():
     """El IPC de Lima cargado (para las variaciones reales): meses, desde, hasta y fuente."""
@@ -1556,118 +1282,6 @@ def ipc_actualizar():
         return {"mensaje": ipc.actualizar_bcrp(), **ipc.estado()}
     except Exception as e:
         raise HTTPException(502, f"No se pudo traer el IPC del BCRP: {e}. Sube el Excel del IPC del INEI (n01_indice-precios_al_consumidor-lm_….xlsx) en «Actualizar».")
-
-
-@app.get("/v1/hidrocarburos/mapa", dependencies=[Depends(acceso)])
-def mapa_hidrocarburos(descargar: bool = False):
-    """El mapa de lotes de PERUPETRO (DATA/MAPA/PP_mapa_lotes_plus.html, del flujo de hidrocarburos), tal como lo arma su
-    notebook; se toma de Drive en cada sincronización."""
-    doc = db.documento("mapa-hidrocarburos")
-    if doc is None:
-        return HTMLResponse("<p style='font-family:sans-serif;color:#5A5A9E;padding:24px'>Todavía no se cargó el mapa: "
-                            "sincroniza Drive (el flujo de hidrocarburos lo deja en DATA/MAPA).</p>", status_code=404)
-    extra = _adjunto("Mapa de Hidrocarburos - Perú.html") if descargar else {}
-    html = doc[0]
-    if not descargar:                                   # el archivo descargado queda tal como lo arma el notebook
-        html = html.replace("</body>", _MAPA_CELULAR + "</body>", 1) if "</body>" in html else html + _MAPA_CELULAR
-    return HTMLResponse(html, headers={**extra, "X-Mapa-Modificado": doc[1] or ""})
-
-
-# El mapa lo arma PP_Mapa_Lotes_Plus.ipynb con el selector de capas siempre abierto: en el celular tapa casi todo el mapa.
-# Al mostrarlo en la página se le agrega esto: en pantallas angostas el selector empieza cerrado (botón de capas arriba a
-# la izquierda, que lo abre y lo cierra; tocar el mapa lo cierra), con letra y casillas más chicas y alto limitado, y los
-# botones de abajo se achican para no tapar los lotes. En la computadora no cambia nada.
-_MAPA_CELULAR = """<style id="mapa-celular">
-@media (max-width: 700px) {
-  .leaflet-control-layers-expanded { max-height: 62vh; max-width: min(78vw, 300px); overflow: auto; font-size: 12px; padding: 6px 8px 6px 6px; }
-  .leaflet-control-layers-expanded label { margin: 1px 0; }
-  .leaflet-control-layers-expanded input { transform: scale(.85); margin: 0 3px 0 0; }
-  .leaflet-control-layers-expanded button { font-size: 12px !important; padding: 5px 8px !important; }
-  .leaflet-control-layers-toggle { width: 40px !important; height: 40px !important; }
-  .leaflet-bottom .leaflet-control, .leaflet-bottom button { font-size: 12px !important; }
-  .leaflet-bottom button { padding: 5px 9px !important; }
-  .leaflet-control-scale { display: none; }
-}
-</style>
-<script id="mapa-celular-js">(function () {
-  if (!window.matchMedia || !matchMedia("(max-width: 700px)").matches) return;
-  var intentos = 0;
-  (function esperar() {
-    var c = document.querySelector(".leaflet-control-layers");
-    if (!c) { if (intentos++ < 60) setTimeout(esperar, 250); return; }
-    c.classList.remove("leaflet-control-layers-expanded");
-    var b = c.querySelector(".leaflet-control-layers-toggle");
-    if (b) {
-      b.setAttribute("title", "Capas y productos"); b.setAttribute("role", "button"); b.setAttribute("aria-label", "Capas y productos");
-      // Leaflet abre el selector al recibir el foco, que llega entre el toque y el clic: se decide con el estado de antes
-      var estaba = false;
-      b.addEventListener("pointerdown", function () { estaba = c.classList.contains("leaflet-control-layers-expanded"); });
-      b.addEventListener("click", function (e) { e.preventDefault(); e.stopPropagation(); c.classList.toggle("leaflet-control-layers-expanded", !estaba); if (estaba) b.blur(); });
-    }
-    c.addEventListener("click", function (e) { e.stopPropagation(); });
-    var mapa = document.querySelector(".leaflet-container");
-    if (mapa) mapa.addEventListener("click", function () { c.classList.remove("leaflet-control-layers-expanded"); });
-  })();
-})();</script>"""
-
-
-@app.get("/v1/cuadros/hidrocarburos", dependencies=[Depends(acceso)])
-def cuadro_hidrocarburos(departamento: str = Query(..., pattern=r"^\d{2}$"), periodo: str = "",
-                         formato: str = Query("json", pattern="^(json|xlsx)$")):
-    """Producción por producto y lote (mes y acumulado contra el año anterior), promedio diario, anexo por lote y canon
-    de un departamento (periodo AAAA-MM; vacío = último mes con producción)."""
-    if departamento not in DEPARTAMENTOS:
-        raise HTTPException(422, f"departamento no válido: {departamento}.")
-    if periodo and not _RE_PERIODO.match(periodo):
-        raise HTTPException(422, f"Periodo no válido: {periodo!r} (formato AAAA-MM).")
-    prod = db.leer("hidro-produccion", [departamento], [], "1990-01", "2100-12")
-    canon = db.leer("hidro-canon", [departamento], [], "1990-01", "2100-12")
-    try:
-        c = hidrocarburos.cuadros(prod, canon, periodo or None)
-    except ValueError as e:
-        raise HTTPException(422, str(e))
-    region = DEPARTAMENTOS[departamento].title().replace(" De ", " de ")
-    if c is None:
-        return {"region": region, "cuadros": None}
-    if formato == "xlsx":
-        return Response(hidrocarburos.excel(region, c), media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-                        headers=_adjunto(f"Hidrocarburos {region} {c['periodo']}.xlsx"))
-    return {"region": region, "cuadros": c}
-
-
-@app.get("/v1/cuadros/hidrocarburos/empresas", dependencies=[Depends(acceso)])
-def hidrocarburos_empresas(departamento: str = Query(..., pattern=r"^(\d{2}|todos)$"),
-                           producto: str = Query("PETROLEO", pattern="^(PETROLEO|LIQUIDOS|GAS NATURAL)$"),
-                           formato: str = Query("json", pattern="^(json|xlsx)$")):
-    """Producción anual por empresa operadora de un departamento o de todo el Perú (`departamento=todos`), para el
-    gráfico de barras apiladas del sector hidrocarburos."""
-    if departamento != "todos" and departamento not in DEPARTAMENTOS:
-        raise HTTPException(422, f"departamento no válido: {departamento}.")
-    deptos = list(DEPARTAMENTOS) if departamento == "todos" else [departamento]
-    prod = db.leer("hidro-produccion", deptos, [], "1990-01", "2100-12")
-    e = hidrocarburos.empresas(prod, producto)
-    region = "Perú" if departamento == "todos" else DEPARTAMENTOS[departamento].title().replace(" De ", " de ")
-    if e is not None and formato == "xlsx":
-        return Response(hidrocarburos.excel_empresas(region, e), media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-                        headers=_adjunto(f"Hidrocarburos por empresa {region}.xlsx"))
-    return {"region": region, "empresas": e}
-
-
-@app.get("/v1/cuadros/hidrocarburos/exportaciones", dependencies=[Depends(acceso)])
-def hidrocarburos_exportaciones(departamento: str = Query(..., pattern=r"^\d{2}$"), sin_lote: bool = False,
-                                lote: str = Query("", max_length=20), formato: str = Query("json", pattern="^(json|xlsx)$")):
-    """Exportaciones de petróleo crudo por empresa y el lote que operaba cada una (cruce con la producción de PERUPETRO).
-    sin_lote=true incluye a Petroperú y Perupetro, que exportan crudo sin operar lotes con producción."""
-    if departamento not in DEPARTAMENTOS:
-        raise HTTPException(422, f"departamento no válido: {departamento}.")
-    expo = db.leer("hidro-expo-empresa", [departamento], [], "1990-01", "2100-12")
-    prod = db.leer("hidro-produccion", [departamento], [], "1990-01", "2100-12")
-    e = hidrocarburos.exportaciones_crudo(expo, prod, sin_lote, lote or None)
-    region = DEPARTAMENTOS[departamento].title().replace(" De ", " de ")
-    if e is not None and formato == "xlsx":
-        return Response(hidrocarburos.excel_exportaciones(region, e), media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-                        headers=_adjunto(f"Exportaciones de crudo por empresa {region}.xlsx"))
-    return {"region": region, "exportaciones": e}
 
 
 @app.get("/v1/cuadros/manufactura", dependencies=[Depends(acceso)])

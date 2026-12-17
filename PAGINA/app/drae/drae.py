@@ -83,7 +83,7 @@ def _cache(nodo):
             for p in lvl.findall("c:pt", NS):
                 v[int(p.get("idx"))] = p.findtext("c:v", "", NS)
             niveles.append(v)
-        salida, ultimo = [], [""] * len(niveles)
+        salida = []
         for i in range(n):
             partes = [niv[i] for niv in niveles]
             salida.append(" ".join(x for x in partes if x).strip())

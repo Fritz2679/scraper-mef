@@ -16,11 +16,8 @@ NIVEL_MEF = {"E": "E: GOBIERNO NACIONAL", "R": "R: GOBIERNOS REGIONALES", "M": "
 NIVEL_PIM = {"E": "GOBIERNO NACIONAL", "R": "GOBIERNOS REGIONALES", "M": "GOBIERNOS LOCALES"}
 
 GRUPOS = {"inversion": "Inversión · genérica 2.6", "gasto": "Gasto total · todas las genéricas",
-          "pesca": "Pesca · DIREPRO, VBP a precios de 2007",
           "empleo": "Empleo · MTPE, Planilla Electrónica",
-          "manufactura": "Manufactura · IVF de DIREPRO y empresas",
-          "hidrocarburos": "Hidrocarburos · PERUPETRO",
-          "comercio": "Exportaciones e importaciones · ESTAD"}
+          "manufactura": "Manufactura · IVF de DIREPRO y empresas"}
 
 
 @dataclass(frozen=True)
@@ -82,20 +79,6 @@ BASES = {b.id: b for b in [
          [8, 6, 16, 22, 16, 12, 8, 40, 14, 14, 14, 8, 12, 80, 14, 10], departamentos=("16", "22", "25"),
          descripcion="Por departamento y nivel: las 5 funciones que más explican la variación de la inversión del mes contra el "
                      "mismo mes del año anterior y sus 5 proyectos con mayor devengado (Consulta Amigable, nivel proyecto)."),
-    # Pesca (PESCA/pesca.md): el LONG de cada región, con sus columnas; VBP en miles de soles de 2007
-    Base("pesca-loreto", "pesca", "Loreto · desembarque y peces ornamentales", "Pesca Loreto", "PESCA Loreto",
-         ["AÑO", "MES", "DEPARTAMENTO", "FUENTE", "ESTADO", "DESTINO", "ESPECIE", "ESPECIE_CORREGIDA", "ESPECIE_OK",
-          "ESPECIE_CUADRO", "UNIDAD", "VOLUMEN", "VBP"], [8, 6, 12, 26, 14, 28, 30, 30, 22, 20, 18, 12, 12],
-         valor="VBP", usa_niveles=False, departamentos=("16",), formato_valor="#,##0.000",
-         descripcion="DIREPRO Loreto: desembarque por estado y especie (t) y peces ornamentales por destino (miles de unidades)."),
-    Base("pesca-san-martin", "pesca", "San Martín · producción por origen y estado", "Pesca San Martín", "PESCA San Martín",
-         ["AÑO", "MES", "DEPARTAMENTO", "ORIGEN", "ESTADO", "ESTADO_OK", "ESPECIE", "ESPECIE_OK", "VOLUMEN", "VBP"],
-         [8, 6, 14, 20, 22, 14, 22, 18, 12, 12], valor="VBP", usa_niveles=False, departamentos=("22",), formato_valor="#,##0.000",
-         descripcion="DIREPRO San Martín: volumen (t) por origen, estado y especie; lo que llega de otros departamentos va como Otros."),
-    Base("pesca-ucayali", "pesca", "Ucayali · desembarque y peces ornamentales", "Pesca Ucayali", "PESCA Ucayali",
-         ["AÑO", "MES", "TIPO", "ESPECIES", "ESPECIES_CORREGIDO", "ESPECIES_OK", "VOLUMEN", "VBP"],
-         [8, 6, 14, 30, 30, 22, 12, 12], valor="VBP", usa_niveles=False, departamentos=("25",), formato_valor="#,##0.000",
-         descripcion="DIREPRO Ucayali: desembarque fresco, seco salado y total (t) y peces ornamentales (unidades)."),
     # Manufactura: índice de volumen físico manufacturero (IVFM) de cada región, por rama CIIU (PAGINA/app/manufactura.py)
     Base("manu-ivf", "manufactura", "Índice de volumen físico manufacturero por rama", "Manufactura", "MANUFACTURA",
          ["AÑO", "MES", "DEPARTAMENTO", "GRUPO", "CIIU", "RAMA", "PONDERACION", "INDICE"], [8, 6, 14, 26, 8, 44, 14, 12],
@@ -109,51 +92,7 @@ BASES = {b.id: b for b in [
          ["AÑO", "MES", "REGIÓN", "ACTIVIDAD_ECONOMICA", "EMPLEO"], [8, 6, 20, 24, 12], valor="EMPLEO", usa_niveles=False,
          descripcion="MTPE (PLAME y T-Registro): trabajadores por mes, región y actividad económica (Agrícola, Minería, Manufactura, "
                      "Construcción, Comercio, Servicios y No precisa). Aparte del total, que vive en «empleo»."),
-    # Hidrocarburos (HIDROCARBUROS/perupetro_produccion.md): los CSV que el flujo diario deja en Drive (DATA)
-    Base("hidro-produccion", "hidrocarburos", "Producción fiscalizada por lote", "Producción de hidrocarburos", "HIDROCARBUROS",
-         ["AÑO", "MES", "DEPARTAMENTO", "ZONA", "OPERADOR", "LOTE", "LOTE_HISTORICO", "PRODUCTO", "UNIDAD", "VOLUMEN", "PROMEDIO_DIARIO", "FUENTE"],
-         [8, 6, 18, 14, 28, 10, 14, 14, 10, 14, 14, 34], valor="VOLUMEN", usa_niveles=False, reemplaza_periodo=True,
-         descripcion="PERUPETRO: petróleo, LGN y condensado (barriles) y gas natural (MPC) fiscalizados por mes, lote y operador. "
-                     "Los meses que la estadística mensual aún no publica salen de la producción diaria."),
-    Base("hidro-canon", "hidrocarburos", "Canon y sobrecanon petrolero transferido", "Canon petrolero", "CANON PETROLERO",
-         ["AÑO", "MES", "DEPARTAMENTO", "CANON_MM_SOLES"], [8, 6, 18, 16], valor="CANON_MM_SOLES", usa_niveles=False,
-         reemplaza_periodo=True, formato_valor="#,##0.00",
-         descripcion="PERUPETRO: canon y sobrecanon petrolero transferido a cada departamento por mes (millones de soles)."),
-    Base("hidro-expo-empresa", "hidrocarburos", "Exportaciones de petróleo crudo por empresa (SUNAT)", "Exportaciones de crudo por empresa",
-         "EXPO CRUDO", ["AÑO", "MES", "DEPARTAMENTO", "RUC", "EMPRESA", "FOB_MM_USD"], [8, 6, 14, 14, 30, 14], valor="FOB_MM_USD",
-         usa_niveles=False, reemplaza_periodo=True, formato_valor="#,##0.000",
-         descripcion="Exportaciones de petróleo crudo por empresa exportadora (RUC) y mes, en millones de US$ (Excel «Petróleo crudo - "
-                     "Loreto», hoja Consolidado). Se cruzan con el lote que operaba cada empresa según la producción de PERUPETRO."),
-    # Exportaciones (EXPORT/info_export.md): el ESTAD de cada región, en largo; FOB en miles de US$
-    Base("expo-estad", "comercio", "Exportaciones por grupo de productos (ESTAD)", "Exportaciones", "EXPORTACIONES",
-         ["AÑO", "MES", "DEPARTAMENTO", "ORDEN", "NIVEL", "TIPO", "GRUPO", "RUBRO", "FOB"], [8, 6, 14, 8, 10, 30, 28, 32, 12],
-         valor="FOB", usa_niveles=False, departamentos=("16", "22", "25"),
-         descripcion="ESTAD de Loreto (15.Export), San Martín (14.XLS) y Ucayali (15.XLS): exportaciones FOB por mes y fila del "
-                     "cuadro (total, tipo, grupo y producto), en miles de US$."),
-    Base("impo-estad", "comercio", "Importaciones por uso o destino (ESTAD, aduana de Iquitos)", "Importaciones", "IMPORTACIONES",
-         ["AÑO", "MES", "DEPARTAMENTO", "ORDEN", "NIVEL", "TIPO", "GRUPO", "RUBRO", "FOB"], [8, 6, 14, 8, 10, 30, 28, 34, 12],
-         valor="FOB", usa_niveles=False, departamentos=("16",),
-         descripcion="ESTAD de Loreto (16.Import): importaciones FOB por la aduana de Iquitos según uso o destino económico, "
-                     "en miles de US$."),
-    # Base mensual de SUNAT procesada en la página (sunat_expo.py): una fila por declaración, con su estado
-    Base("expo-sunat", "comercio", "Base mensual de exportaciones (detalle por declaración)", "Exportaciones · base mensual", "BASE MENSUAL",
-         ["AÑO", "MES", "DEPARTAMENTO", "RUC", "EMPRESA", "PARTIDA", "DESCRIPCION", "PRODUCTO", "TIPO", "CATEGORIA",
-          "TIPO_ESTAD", "RUBRO_ESTAD", "COD_PAIS", "PAIS", "CONTINENTE", "COD_ADUANA", "ADUANA", "FECHA_EMBARQUE", "KILOS",
-          "CANTIDAD", "UNIDAD", "BORRAR_PARA", "ESTADO", "MOTIVO", "FOB_USD", "FOB"],
-         [8, 6, 14, 13, 40, 12, 50, 28, 28, 28, 28, 26, 8, 20, 12, 8, 20, 10, 10, 10, 8, 14, 11, 40, 14, 10],
-         valor="FOB", usa_niveles=False, departamentos=("16", "22", "25"),
-         descripcion="Base mensual de exportaciones con los diccionarios de ANUAL_PRO (producto, categoría, país, aduana, empresa) y el "
-                     "estado de cada fila: ok (entra a los cuadros), verificar, borrar o clasificar. FOB en miles de US$ "
-                     "(ROUND por fila, como la hoja ORIGEN); FOB_USD sin redondear."),
-    # Base mensual de importaciones por la aduana de Iquitos (sunat_impo.py)
-    Base("impo-base", "comercio", "Base mensual de importaciones (aduana de Iquitos, detalle)", "Importaciones · base mensual", "BASE MENSUAL IMPO",
-         ["AÑO", "MES", "DEPARTAMENTO", "ADUANA", "RUC", "EMPRESA", "PARTIDA", "PRODUCTO", "COD_CUODE", "TIPO", "CATEGORIA",
-          "DESC_CUODE", "RUBRO_ESTAD", "COD_PAIS", "PAIS", "CONTINENTE", "KILOS", "FLETE", "SEGURO", "CIF", "ESTADO", "MOTIVO",
-          "FOB_USD", "FOB"],
-         [8, 6, 12, 8, 13, 40, 12, 32, 9, 20, 32, 34, 30, 8, 18, 12, 10, 10, 10, 12, 11, 30, 12, 10],
-         valor="FOB", usa_niveles=False, departamentos=("16",),
-         descripcion="Importaciones de la aduana de Iquitos con la clasificación del proyecto ANUAL_PRO - IMPORTACIONES (CUODE o "
-                     "partida manual), empresa, producto y país. FOB en miles de US$ (ROUND por fila, como el CUADRO 16)."),
+
 ]}
 
 # columnas internas para filtrar (no salen en las descargas)

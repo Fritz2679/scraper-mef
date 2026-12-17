@@ -635,7 +635,7 @@ def powerpoint(D, ejemplo=False):
         pos = [(0.15, 0.98), (6.75, 0.98), (0.15, 3.86), (6.75, 3.86)]
         for (x0, y0), est in zip(pos, lista[:4]):
             _titulo_grafico(sl, x0, y0, 6.4, f"Río {est['rio']} · estación {est['estacion']}{'' if est['seguro'] else ' *'}",
-                            f"(nivel diario en m.s.n.m., años hidrológicos set–ago)", tam=10)
+                            "(nivel diario en m.s.n.m., años hidrológicos set–ago)", tam=10)
             _grafico(sl, x0, y0 + 0.4, 6.4, 2.44, est)
         if not lista:
             _caja(sl, 3, 3, 7, 1, [[("SENAMHI no tiene estaciones con datos de nivel en esta región.", False)]], tam=14, alinear=PP_ALIGN.CENTER)
@@ -655,9 +655,8 @@ def powerpoint(D, ejemplo=False):
     # 7. nivel diario del mes, por año (como la tabla de caudales del reporte de Piura)
     sl = prs.slides.add_slide(vacia)
     T = tabla_diaria(D)
-    ult_año = max(y for _, años in T["grupos"] for y in años) if T["grupos"] else f.year
     _barra(sl, f"En lo que va de {MES_LARGO[f.month - 1]} (al día {f.day}),", _texto_mes(T, f), alto=0.62)
-    _titulo_grafico(sl, 2.2, 0.7, 9, f"Nivel diario de los principales ríos del Oriente", f"(metros sobre el nivel del mar, 1 al {f.day} de {MES_LARGO[f.month - 1]} de cada año)", tam=13)
+    _titulo_grafico(sl, 2.2, 0.7, 9, "Nivel diario de los principales ríos del Oriente", f"(metros sobre el nivel del mar, 1 al {f.day} de {MES_LARGO[f.month - 1]} de cada año)", tam=13)
     cab1 = [""] + [g if k == 0 else "" for g, años in T["grupos"] for k in range(len(años))]
     cab2 = ["Día"] + [str(T["año_cal"](y)) for _, años in T["grupos"] for y in años]
     filas = [cab1, cab2] + [[fl[0]] + [coma(v) if v is not None else "—" for v in fl[1:]] for fl in T["filas"]]

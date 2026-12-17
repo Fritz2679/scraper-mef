@@ -4,7 +4,6 @@ import pandas as pd
 from app import db
 from tests.test_api import zip_de
 from tests.test_ejecucion import scraper
-from tests.test_hidrocarburos import cliente  # noqa: F401  (base vacía por prueba)
 
 
 def _contar_lecturas(monkeypatch):
@@ -18,7 +17,7 @@ def _contar_lecturas(monkeypatch):
     return lecturas
 
 
-def test_cache_solo_vuelve_a_la_base_si_la_tabla_cambia(cliente, monkeypatch):  # noqa: F811
+def test_cache_solo_vuelve_a_la_base_si_la_tabla_cambia(cliente, monkeypatch):
     cliente.post("/v1/cargas", files=[("archivos", ("output.zip", zip_de(scraper()), "application/zip"))])
     version = {"v": ("1",)}
     monkeypatch.setattr(db, "_version", lambda tabla: version["v"])         # en SQLite no hay versión: se simula la de Postgres
@@ -34,7 +33,7 @@ def test_cache_solo_vuelve_a_la_base_si_la_tabla_cambia(cliente, monkeypatch):  
     assert len(lecturas) > n                                                # vuelve a leer
 
 
-def test_cache_no_sirve_a_escrituras_ni_fuera_de_la_pagina(cliente, monkeypatch):  # noqa: F811
+def test_cache_no_sirve_a_escrituras_ni_fuera_de_la_pagina(cliente, monkeypatch):
     monkeypatch.setattr(db, "_version", lambda tabla: ("1",))
     db.invalidar()
     lecturas = _contar_lecturas(monkeypatch)

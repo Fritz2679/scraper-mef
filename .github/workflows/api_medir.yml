@@ -36,10 +36,10 @@ jobs:
               "/v1/cuadros/ejecucion?departamento=16&sector=gasto&anexos=true", "/v1/cuadros/ejecucion?departamento=16&sector=inversion&anexos=true",
               "/v1/variaciones?departamento=16", "/v1/proyectos?departamento=16",
               "/v1/contraste/ejecucion?departamento=16&sector=gasto", "/v1/contraste/ejecucion?departamento=16&sector=inversion",
-              "/v1/cuadros/manufactura?departamento=16", "/v1/cuadros/pesca?departamento=16", "/v1/cuadros/hidrocarburos?departamento=16",
-              "/v1/cuadros/empleo?departamento=16", "/v1/cuadros/exportaciones?departamento=16", "/v1/cuadros/exportaciones?departamento=16&flujo=impo",
-              "/v1/empleo", "/v1/drae", "/v1/hidrologia", "/v1/hidrocarburos/almacen", "/v1/hidrocarburos/archivos",
-              "/v1/exportaciones/resumen", "/v1/importaciones/resumen", "/v1/compartir"]
+              "/v1/cuadros/manufactura?departamento=16",
+              "/v1/cuadros/empleo?departamento=16",
+              "/v1/empleo", "/v1/drae", "/v1/hidrologia",
+              "/v1/compartir"]
           print(f"{'ruta':78s} {'1ª (s)':>7} {'2ª (s)':>7} {'KB gzip':>8} {'KB':>8}  estado")
           total = 0.0
           for r in rutas:

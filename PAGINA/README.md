@@ -1,7 +1,7 @@
 # Departamento de estudios BCRP-IQT · API
 
-API interna para descargar las bases que bajan los scrapers del MEF (Consulta Amigable) y las de **pesca** (DIREPRO de
-Loreto, San Martín y Ucayali). Una página permite marcar **bases, departamentos, nivel de gobierno y periodo** y
+API interna para descargar las bases que bajan los scrapers del MEF (Consulta Amigable) y del empleo formal (MTPE),
+y armar los cuadros de la síntesis de Loreto, San Martín y Ucayali. Una página permite marcar **bases, departamentos, nivel de gobierno y periodo** y
 descargar un Excel con una hoja por base, con el formato de `PIM_Funcion.xlsx`.
 
 ## Estado del proyecto
@@ -9,10 +9,8 @@ descargar un Excel con una hoja por base, con el formato de `PIM_Funcion.xlsx`.
 | Fase | Qué incluye | Estado |
 |---|---|---|
 | 1 | Página, descarga de las 7 bases del MEF (Excel, CSV o JSON), estado de la base de datos y carga de los archivos que genera el scraper de Colab | **lista** |
-| Pesca | Las 3 bases de pesca, cargadas con los Excel mensuales de las DIREPRO (o los LONG de los notebooks de `PESCA/`) | **lista** |
 | 2 | El scraper del MEF corre solo (GitHub Actions, día 16 de cada mes) o con el botón «Actualizar desde el MEF», y carga directo en la base de datos | **lista** |
 | Empleo | Base de empleo del MTPE (scraper en GitHub Actions, días 2 y 21, o botón «Actualizar empleo»), con el cuadro, el gráfico y el anexo de la síntesis por región | **lista** |
-| Hidrocarburos | Producción por lote y canon de PERUPETRO, que guarda en la página el flujo diario de `HIDROCARBUROS/`, con el cuadro, el gráfico, el anexo por lote y el canon de la síntesis | **lista** |
 | 3 | Ejecución del presupuesto: cuadros de gasto corriente e inversión (var. % real con el IPC de Lima, avance del PIM, comparación entre años), principales variaciones y proyectos (GitHub Actions tras el scraper) | **lista** |
 
 ## Hoja de ruta: el informe completo
@@ -23,26 +21,22 @@ scraper (o carga de una plantilla) → base de datos → descargas en Excel → 
 
 | Sección | Cuadros y anexos | Fuente (según los informes) | Cómo entra al API | Estado |
 |---|---|---|---|---|
-| Resumen ejecutivo | principales hechos de importancia y Cuadro 1 (otros indicadores) | los sectores de la región con datos | se arma solo en la página con los datos de cada sector | **en el API** |
-| Pesca | producción pesquera y VBP · Anexo 2 | DIREPRO Loreto, San Martín y Ucayali | **archivo mensual**: el Excel de cada DIREPRO se sube en la página (o el LONG de los notebooks de `PESCA/`) | **en el API** |
-| Hidrocarburos (Loreto, Ucayali) | producción y precio · Anexo de petróleo crudo | PERUPETRO; precio, Reuters | scraper en `HIDROCARBUROS/` (diario en GitHub Actions) → almacén de la página → API | **en el API** (producción y canon; falta el precio) |
 | Empleo | trabajadores asalariados privados formales, por sector · Anexo | MTPE (PLAME y T-Registro) | scraper de `EMPLEO/` en GitHub Actions (o su Excel subido en la página) | **en el API**, con cuadro, gráfico y anexo |
-| Exportaciones | por grupo de productos · Anexo | SUNAT | **archivo mensual** (base de SUNAT → ESTAD) | **en el API** |
-| Importaciones (Loreto) | FOB por uso o destino, aduana de Iquitos · Anexo | SUNAT | **archivo mensual** (base de SUNAT → ESTAD) | **en el API** |
 | Gasto corriente no financiero | por nivel, mes y acumulado, var. % real · Anexos de ejecución por nivel | MEF, Consulta Amigable | `Fiscal_Scraper` + API | **en el API** (fase 1) |
 | Inversión pública | por nivel, var. % real y avance del PIM · Anexos de inversión por nivel | MEF, Consulta Amigable | `Fiscal_Scraper` + API | **en el API** (fase 1) |
 
 Agropecuario, manufactura, despachos de cemento y crédito, depósitos y morosidad se quitaron de la página (noviembre
 2026): no se construyeron. El índice de cada región queda en I. Actividad productiva, II. Aspectos laborales,
-III. Sector externo, IV. Ejecución del presupuesto y V. Anexos. El **Resumen ejecutivo** arma, para el mes elegido,
-los principales hechos de importancia (texto para copiar) y el Cuadro 1 con la variación % del mes y del acumulado de
-cada sector con datos (pesca, hidrocarburos, empleo, exportaciones, importaciones, gasto corriente e inversión).
+III. Ejecución del presupuesto, IV. Hidrología y V. Anexos. En diciembre de 2026 se quitaron también el Resumen
+ejecutivo (hechos de importancia y Cuadro 1), el sector externo (exportaciones e importaciones: cuadros, base
+mensual de SUNAT, ESTAD de comercio y sus tablas en Neon) y la pesca (DIREPRO: cuadros, sus 3 bases y sus tablas en
+Neon). La actividad productiva queda solo con manufactura.
 
-**Arquitectura:** Render sirve la página y las descargas; Neon guarda los datos; los scrapers (MEF, SBS, PERUPETRO)
+**Arquitectura:** Render sirve la página y las descargas; Neon guarda los datos; los scrapers (MEF, SBS)
 corren en **GitHub Actions** y escriben directo en Neon; los archivos mensuales se suben en la página.
 
 **Orden propuesto:** (1) desplegar Fiscal y sus fases 2 y 3 (scraper en GitHub Actions y reportes); (2) carga de los
-seis archivos mensuales, con el formato en que llegan; (3) hidrocarburos (scraper listo) y SBS; (4) un botón que genere
+seis archivos mensuales, con el formato en que llegan; (3) SBS; (4) un botón que genere
 los cuadros y anexos del mes por región.
 
 ## Uso, rapidez y subida de archivos
@@ -61,11 +55,6 @@ los cuadros y anexos del mes por región.
 - **Página más liviana**: las respuestas viajan comprimidas (gzip; la página pasa de 253 KB a 66 KB) y los estilos y
   scripts llevan su versión en la dirección, así el navegador los guarda y no los vuelve a pedir en cada visita.
   `/v1/estado` hace una consulta por base en vez de dos.
-- **Almacén en binario**: los archivos del almacén (`app/almacen.py`) se guardan comprimidos en una columna binaria
-  (`binario`); antes iban además en base64 en una de texto, que ocupa un tercio más. Lo guardado antes se sigue
-  leyendo tal cual. `almacen.convertir()` lo pasa a binario archivo por archivo, comprobando cada uno, y compacta la
-  tabla: en la prueba con Postgres, 73,0 → 54,8 MB (25 % menos). Corre con el flujo «Almacén · limpiar» (día 1 de cada
-  mes, o a mano con «aplicar»).
 
 ## Bases
 
@@ -78,19 +67,6 @@ los cuadros y anexos del mes por región.
 | | `inv-pim-municipalidad` | PIM Municipalidades | `PIM Funcion.Municipalidad AAAA - ….csv` |
 | Gasto total | `gasto-dev-generica` | GASTO Genéricas | `DEV Generica.*`, con la 2.8 reemplazada por su desglose de `DEV Deuda.*` |
 | | `gasto-dev-fuente` | GASTO Fuentes | `DEV Fuente.*` |
-| Pesca | `pesca-loreto` | PESCA Loreto | Excel de DIREPRO Loreto (consumo: hojas `Desemb_*`; ornamentales: hoja `POR ESPECIES`) o `LOR_PESCA_LONG.xlsx` |
-| | `pesca-san-martin` | PESCA San Martín | `SMN_PESCA_AAAA-MM.xlsx` (el mes sale del nombre) o `SMN_PESCA_LONG.xlsx` |
-| | `pesca-ucayali` | PESCA Ucayali | `ESTADISTICA_PESQUERA_DIREPRO_UCA_….xlsx` (acumulado del año) o `UCA_PESCA_LONG.xlsx` |
-
-**Pesca** (detalle en `PESCA/pesca.md`; `app/pesca/pesca.py` repite la lógica de los notebooks de `PESCA/`):
-- Cada base tiene las columnas del LONG de su región, con el VBP en miles de soles de 2007 (`#,##0.000` en el Excel).
-  No usan el nivel de gobierno y solo tienen datos de su departamento.
-- Los Excel se reconocen por sus hojas. Un crudo se convierte al LONG al subirlo; si en la misma carga viene también el
-  LONG con ese periodo, gana el crudo.
-- San Martín y Ucayali clasifican las especies con lo que ya está en la base de datos (o con el LONG que se sube junto).
-  Por eso, **la primera vez hay que subir sus LONG históricos**; una especie que no estaba se avisa.
-- Loreto reemplaza el consumo y los ornamentales por separado: subir uno no borra el otro.
-- Ucayali llega con los 12 meses del año: los meses en cero después del último con datos no se guardan.
 
 ## Costos: solo el plan Starter de Render (~US$ 7 al mes)
 
@@ -202,19 +178,11 @@ Endpoints: `GET /v1/mef/archivos`, `POST /v1/mef/archivos/actualizar?archivo=…
 ## Todo en la página (sin Drive)
 
 La página guarda todo en su base de datos y usa GitHub Actions solo para lo que necesita un servidor aparte (los
-scrapers del MEF, de empleo y de PERUPETRO, los notebooks fiscales). Drive ya no hace falta:
+scrapers del MEF y de empleo, los notebooks fiscales). Drive ya no hace falta:
 
-- **Pesca:** el Excel que manda cada DIREPRO (o el LONG / la base histórica) se sube en la página: pestaña
-  «Actualizar» del sector pesca de cada región, o «Las tres regiones → Subir archivos». Queda guardado en la base.
 - **IPC de Lima:** se trae solo del BCRP (al abrir los cuadros de ejecución si le falta el mes anterior, a lo más una
   vez al día, y antes de cada procesamiento fiscal). Si el BCRP no responde, se sube `IPC.xlsx` en la página.
 - **Notebooks fiscales:** sus Excel quedan en la pestaña «Archivos» (ver Ejecución del presupuesto).
-- **Hidrocarburos:** el flujo `hidrocarburos_actualizar.yml` (07:00 en Lima) corre los notebooks de `HIDROCARBUROS/`
-  y ya no guarda en Neon: el almacén de los notebooks (`app/almacen.py`, con las carpetas DATA y CONTROL) va en un SQLite
-  (`almacen.sqlite`) que vive en la Release «hidrocarburos-datos» del repositorio, junto con los CSV que lee Power BI
-  (ver `HIDROCARBUROS/automatizacion/README.md`). Lo que había en Neon se copia una sola vez con «Hidrocarburos · pasar
-  a GitHub» (`hidrocarburos_a_github.yml`). Los PDF anuales de PERUPETRO (~450 MB) quedan en la caché de GitHub del
-  flujo. El sector hidrocarburos de la página muestra lo último que se cargó en Neon hasta que se retire.
 - **Cargar archivos sin abrir la página:** `.github/workflows/cargar_archivos.yml` sube a la página los archivos de la
   carpeta `cargas/` de una rama aparte.
 
@@ -242,197 +210,6 @@ scraper (una hoja `AÑO, MES, REGIÓN, ACTIVIDAD_ECONOMICA, EMPLEO`, ordenada po
 mismo nombre de archivo), de una región, de varias o de las 26. Botones de grupo: Sucursal Iquitos, Oriente, Norte,
 Centro, Sur y Lima y Callao (`GRUPOS_REGIONES` en `app/empleo/empleo.py`); solo marcan casillas, así que se puede combinar
 cualquier región. Para tener las 26, el scraper debe correr con «Todas las regiones».
-
-## Hidrocarburos (PERUPETRO)
-
-El flujo diario de `HIDROCARBUROS/` (07:00 en Lima) guarda en la carpeta **DATA** del almacén de la página los CSV de
-PERUPETRO y, al terminar, carga el más reciente de cada uno (también con «Volver a cargar en las bases» en la página):
-
-| Archivo de DATA | Base | Hoja |
-|---|---|---|
-| `PP_produccion_lote_mes_<ini>-<fin>.csv` (petróleo, LGN, condensado; barriles) | `hidro-produccion` | HIDROCARBUROS |
-| `PP_produccion_gas_lote_mes_<ini>-<fin>.csv` (gas natural; MPC) | `hidro-produccion` | HIDROCARBUROS |
-| `PP_canon_departamento_mes.csv` (canon y sobrecanon transferido; MM S/) | `hidro-canon` | CANON PETROLERO |
-| `PP_produccion_diaria.csv` (producción diaria por lote) | `hidro-produccion` (FUENTE «PRODUCCIÓN DIARIA · n de N días») | HIDROCARBUROS |
-| «Petróleo crudo - Loreto.xlsx» (hoja Consolidado; se sube en la página) | `hidro-expo-empresa` (y `DATA/PP_exportaciones_crudo_empresa.csv`) | EXPO CRUDO |
-| `MAPA/PP_mapa_lotes_plus.html` (o `PP_mapa_lotes.html`) | el mapa de la pestaña «Mapa» (tabla `documentos`) | — |
-
-La estadística mensual de PERUPETRO va con dos o tres meses de rezago; los meses que aún no trae se completan con la
-suma de la producción diaria (columna FUENTE). El mes en curso es parcial: no entra en el cuadro ni en el anexo, y en el
-gráfico va como promedio de los días reportados, marcado con «*».
-
-Los CSV traen la serie completa: cada carga reemplaza los meses que trae en todos los departamentos. El departamento
-sale de la columna `DEPARTAMENTO` (la que asigna el mapa de lotes; «UCAYALI / HUANUCO» va a Ucayali); si falta, de
-`LOTES_DEPTO` en `app/hidrocarburos/hidrocarburos.py` (1-AB/192, 8, 95, 67, 39, 64, 102 → Loreto; 31-C, 131 → Ucayali); los demás
-quedan como «SIN DEPARTAMENTO». También se pueden subir los CSV en la página.
-
-En Loreto y Ucayali, la pestaña **Cuadros** del sector hidrocarburos arma: la producción por producto (petróleo y LGN
-en miles de barriles, gas natural en millones de pies cúbicos) y lote, del mes y acumulada, contra el mismo periodo del
-año anterior; el gráfico de producción diaria promedio (25 meses); el anexo mensual por lote (13 meses) y el canon
-transferido al departamento; todo se descarga en Excel. Comprobado con el texto de Loreto 2025
-(`HIDROCARBUROS/analisis`): 7,9 millones de barriles (+22,9 %), Lote 95 +5,9 % (`tests/test_hidrocarburos.py`).
-Al final de la misma pestaña, **«Producción anual por empresa operadora»** muestra qué empresas operaron cada año y
-cuánto produjeron. Son barras apiladas por año, con la leyenda abajo y el eje en millones de barriles; para el gas, miles de
-millones de pies cúbicos.
-- **Región:** cualquier departamento con producción o «Todo el Perú».
-- **Producto:** petróleo, líquidos totales o gas natural.
-- **Periodo:** el selector «Desde» elige el primer año.
-- **Año en curso:** suma la estadística mensual y los meses cerrados del reporte diario; por ejemplo, «2026 (ene-set)». El mes en curso no entra.
-- **Operador en los meses del reporte diario:** se lleva al nombre que tiene el lote en la estadística mensual. «UPLAND» y
-  «UPLAND OIL AND GAS» son la misma empresa, y «PPN» es Pluspetrol Norte.
-- **Colores:** la empresa con más producción del periodo va abajo, con el primer color.
-- **Descargas:** se copia o descarga en SVG o PNG, y los datos en Excel (`/v1/cuadros/hidrocarburos/empresas`).
-
-**Exportaciones de petróleo crudo por lote** (debajo, en la misma pestaña): cuánto crudo se exportó desde cada lote.
-Cada exportación se asigna al lote que operaba la empresa exportadora ese año.
-- **«Ver por: Lote»** (por defecto): barras apiladas por lote.
-- **«Lotes 1-AB y 8»:** Pluspetrol Norte operaba los dos a la vez hasta 2015 y sus exportaciones no se separan, así que van en un solo tramo.
-- **«Ver por: Empresa»:** muestra cuánto exportó cada empresa, con su lote dentro del tramo.
-- **Excel:** trae las hojas «Exportaciones por lote» (con la empresa de cada año) y «Exportaciones por empresa».
-- **Datos:** salen del Excel «Petróleo crudo - Loreto.xlsx» (hoja Consolidado: una columna por empresa con su RUC, en
-  millones de US$), que se sube en «Actualizar». Va a la base `hidro-expo-empresa` y se copia a
-  `DATA/PP_exportaciones_crudo_empresa.csv` para que el mapa lo use en la pestaña «Empresas» de cada lote.
-- **Cruce con el lote:** sale de la producción fiscalizada. El exportador se reconoce por su RUC: Pluspetrol Norte;
-  Frontera (antes Pacific Stratus); PVEP-Perenco y Perenco Peru Petroleum, socios del Lote 67; Petrotal (antes Gran Tierra);
-  Upland. Si la empresa no produjo ese año, se toma su último lote, hasta dos años antes, marcado con «*».
-- **Lote compartido:** Pluspetrol Norte operó a la vez el 1-AB y el 8, y sus exportaciones no se separan por lote.
-- **Exportadores sin lote:** Petroperú y Perupetro exportan crudo sin operar lotes con producción. Quedan fuera por
-  defecto, con una casilla para incluirlos, y la nota dice cuánto se excluyó. Por eso, sin ellos, las barras no suman el
-  total exportado por la región.
-- **Selector «Lote»:** muestra solo las empresas que operaban ese lote cada año. El gráfico va del primer al último año
-  con exportaciones de ese lote; por ejemplo, el 1-AB llega a 2015.
-- **Descargas:** Copiar, SVG, PNG y los datos en Excel (`/v1/cuadros/hidrocarburos/exportaciones`).
-
-Falta el precio del crudo (Reuters), que no está en DATA. La pestaña **Mapa** muestra el mapa de lotes del flujo de
-hidrocarburos (`/v1/hidrocarburos/mapa`, aislado en un iframe), con botones de pantalla completa y descarga.
-En el celular (pantallas de hasta 700 px) la página le agrega al mapa un ajuste: el selector de capas empieza cerrado
-(se abre y cierra con el botón de capas; tocar el mapa lo cierra), con letra más chica y alto limitado. El mapa
-descargado queda tal como lo arma el notebook.
-
-Los CSV del almacén (pestaña «Actualizar») se bajan tal cual (UTF-8) o en **Excel** (`formato=xlsx`). Algunos visores,
-como Google Sheets en el celular o Excel con doble clic, leen el CSV como Latin-1 y muestran «AÃ‘O»: el Excel se abre
-bien en todos.
-
-## Cuadros de pesca
-
-En cada región, Sector pesca → Cuadros:
-- indicadores del VBP y del volumen del mes y del acumulado;
-- producción pesquera: VBP (miles de soles de 2007) y volúmenes por estado, especie y origen, del mes y del Ene.-Mes
-  contra el año que se elija;
-- gráficos: VBP mes a mes de los dos años y su variación interanual;
-- con los formatos de la sucursal («Formato Cuadros …» de cada región):
-  - «Producción pesquera» de la síntesis (mes y Ene.-Mes, y la fila SECTOR PESCA con la variación del VBP);
-  - el Cuadro Nº 07 mes a mes con el total de cada año (en la página, los dos años comparados; en el Excel, toda la
-    historia);
-- las bases históricas de la sucursal (hojas `PESCA_SMN`, 2006-2022, y `PESCA_UCA`, 2010-2025) se suben en «Subir
-  archivos»: se llevan al formato del LONG (mes a número, VBP a precios de 2007, nombres del crudo);
-- descarga en Excel (`app/pesca/pesca_cuadros.py`).
-
-## Exportaciones e importaciones (ESTAD)
-
-El ESTAD de cada región es la única fuente (EXPORT/info_export.md). Se sube en «Exportaciones → Actualizar» (o en «Subir
-archivos»): ESTADLO.xlsx (15.Export y 16.Import), ESTADSMN.xlsx (14.XLS) o ESTADUCA.xlsx (15.XLS). La página reconoce las
-hojas por su título, lee solo las columnas de cada mes (fecha en la fila 5 y menos de 5 caracteres en la fila 4: nunca la
-«Var.%» ni los «Ene.-Mes» del final) y guarda cada fila del cuadro (total, tipo, grupo, producto) en las bases
-`expo-estad` e `impo-estad` (miles de US$). Las notas al pie del ESTAD («Resto», «Otras») pasan al anexo.
-
-Cuadros (`/v1/cuadros/exportaciones?departamento=16&periodo=AAAA-MM[&flujo=impo][&formato=xlsx]`):
-- **Síntesis** (Cuadro N° 7 Loreto, N° 5 San Martín, N° 8 Ucayali): regla del Cuadro_LOR — millones de US$ con
-  REDONDEAR (Loreto 2 decimales; San Martín y Ucayali 1), total = suma de los tipos redondeados, variaciones con las
-  cifras redondeadas, estructura % del mes del año anterior y contribución; la página muestra además las variaciones
-  exactas (miles de US$) para redactar.
-- **Anexo** (Loreto 6 y 7, San Martín 4, Ucayali 6): 13 meses + total Ene.-Dic. del año anterior, todas las filas del ESTAD.
-- **Gráficos** (ENLACE ESTAD de las SERIES): variación % anual de 12 años (Ucayali: enero-mes en todos los años; Loreto
-  corta las barras de más de 250 %), circulares de no tradicionales (6 principales + Otros, año anterior y enero-mes) y
-  los 5 principales productos de enero-mes y del mes.
-
-### Base mensual (pestañas «Base mensual» y «Resumen Export» de Exportaciones)
-
-**Desde el 20/11/2026: ANUAL_PRO actualizado (vía principal).** El usuario mantiene el ANUAL_PRO_AAAA.xlsx al día en su
-computadora (hoja ORIGEN y diccionarios: UNICOS con PROD_UNICOS, PAISES, EMPRESAS y ADUANA; PARTIDA o LISTA SUNAT) y lo
-sube en «Base mensual». La página carga los diccionarios, procesa la hoja ORIGEN (entran las filas de empresas con
-BORRAR PARA = OK; las por verificar o sin clasificar se avisan y se corrigen en el ANUAL_PRO) y **pasa solos al ESTAD**
-los meses que aún no están en él y su último mes si es el más reciente del ESTAD (`carga._depurada_al_estad`). Un mes
-anterior que ya está en el ESTAD no se reemplaza (puede estar publicado; p. ej. al subir el ANUAL_PRO de un año pasado):
-si difiere, la carga lo avisa y se pasa a mano con «Volver a pasar al ESTAD».
-
-**También (19/11/2026): base depurada.** El usuario limpia y clasifica la base del mes en su computadora y sube un
-`.xlsx` con las columnas de SUNAT (`ruc11`, `partorig`, `dcom`, `fob`, `ubigeo_dep`, `ano_mes` o `AÑO` y `MES`,
-`pais`, `aduana`, `kilos`…; el encabezado puede estar en cualquiera de las primeras 15 filas) **más `TIPO`, `CATEGORÍA`
-y `PRODUCTO`** (`sunat_expo.es_depurada` / `leer_depurada`). Todas sus filas quedan **ok** (MOTIVO «Base depurada»): no
-pasan por empresas, reglas, términos, condiciones ni PROD_UNICOS; solo se ubican en las filas del ESTAD (por tipo,
-categoría y producto, con las equivalencias guardadas) y **el mes pasa solo al ESTAD** al subirla
-(`carga._depurada_al_estad`). Reprocesar la base (p. ej. al subir diccionarios) no toca esas filas. La pestaña «Base
-mensual» ya no tiene la revisión: muestra el ESTAD del mes contra el cargado, los productos que van a «Resto» (se
-corrigen en la base local) y un botón para volver a pasar el mes al ESTAD (si el ESTAD de la región se subió después).
-Una base cruda (`X_AAAAMM.xlsx` sin TIPO, CATEGORÍA ni PRODUCTO) se sigue leyendo con el flujo de abajo, pero avisa que
-hay que subir la depurada: sus filas por verificar no entran. Los endpoints de revisión siguen en la API, sin uso en la
-página.
-
-Flujo anterior (hasta el 18/11/2026):
-
-El flujo de ANUAL_PRO (hoja ORIGEN y tablas dinámicas) en la página (`sunat_expo.py`, base `expo-sunat`):
-1. Subir un **ANUAL_PRO_AAAA.xlsx** una vez: carga los diccionarios (UNICOS: PROD_UNICOS, PAISES, EMPRESAS, ADUANA; y
-   PARTIDA) y su hoja ORIGEN como base de ese año.
-2. Cada mes, subir la base de SUNAT tal como llega (**X_AAAAMM.xlsx**). Cada fila toma producto, categoría, país,
-   aduana, empresa y BORRAR PARA, y un estado: **ok** (BORRAR PARA = OK; solo estas entran), **verificar** (empresa nueva
-   o BORRAR PARA vacío), **borrar** (BORRAR PARA con otra cosa, o una regla de limpieza obligatoria: hoy, café y tara en
-   polvo en Loreto; se editan en la página) o **clasificar** (partida sin tipo ni producto).
-3. Revisión en la página: empresas por verificar (BORRAR PARA y nota; razón social con «Buscar en el padrón de SUNAT»,
-   que corre `EXPORT/automatizacion/padron_ruc.py` en GitHub: workflow `expo_padron_ruc.yml`, con DATABASE_URL),
-   partidas sin clasificar y productos que van a «Resto» (equivalencias producto → fila del ESTAD). Cada corrección
-   vuelve a procesar toda la base.
-4. **ESTAD propuesto**: la tabla dinámica de las filas ok, fila por fila del último ESTAD de la región (por categoría al
-   grupo; dentro del grupo, al producto del mismo nombre o de la equivalencia; maderas sin fila propia a «Otros
-   acabados»; lo demás a «Resto»; tipo 3 a «Otras exportaciones»), contra el ESTAD cargado. «Pasar al ESTAD» lo guarda
-   como el ESTAD del mes y los cuadros lo usan. También destinos, aduanas y empresas del mes y del acumulado.
-
-5. **Resumen Export**: datos destacados del mes (producto estrella, principal destino y continente, cuántos países,
-   productos y empresas; con el año anterior en la base, nuevos mercados y el producto que más creció; récord mensual),
-   el borrador de los párrafos de la síntesis (mercados de destino y aduanas, como «El primero adquirió…; el segundo…»)
-   y las tablas de productos, destinos, continentes, aduanas y empresas del mes y de enero-mes
-   (`/v1/exportaciones/resumen`). La página no muestra el nombre SUNAT salvo en la nota «Fuente: SUNAT.» de los
-   cuadros de la síntesis.
-
-6. **Nombres comunes y clasificación** (exportaciones e importaciones, «Base mensual»):
-   - *Descripciones nuevas*: las del mes que no están en PROD_UNICOS (tomaron el nombre de su partida), agrupadas por
-     partida, con alerta si el nombre es genérico o la descripción no lo menciona, y un nombre sugerido (la descripción ya
-     asignada más parecida). Lo que se escribe queda en PROD_UNICOS para los meses siguientes. En importaciones: las
-     partidas cuyo producto es aún el texto del arancel.
-   - *Cambiar la clasificación de una partida* ya clasificada (tipo, categoría, nombre común; en importaciones, MANUAL).
-   - *Nombre común*: PROD_UNICOS (descripción exacta) siempre manda; si la descripción no está, los *términos de la DCOM*
-     (marcas y códigos comerciales investigados: COBES/CEBES 380 → manteca de palmiste, RBD 35 → manteca de palma, …,
-     con su fuente); si no, el nombre de la partida. Los términos se editan en la página y en el Excel de diccionarios.
-   - *Condiciones por DCOM*: una fila del ESTAD exige que la descripción lo diga; si no, va a Resto. Sin condiciones por
-     defecto (la de «PALMA» se retiró: hay mantecas de palmiste que no lo dicen).
-   - *Equivalencias* con «solo si la DCOM dice…».
-   - *Diccionarios en Excel*: se descargan (PARTIDA, PROD_UNICOS, EMPRESAS, PAISES, ADUANA, reglas, equivalencias,
-     condiciones; en importaciones PARTIDAS, CUODE, PROD_UNICOS, EMPRESAS, PAISES), se editan y se vuelven a subir: cada
-     hoja reemplaza su tabla y la base se reprocesa.
-
-Con SUNAT 2023 (X_202301-202312) la página llega a las mismas 24 696 filas ok que la hoja ORIGEN depurada a mano.
-
-### Importaciones (aduana de Iquitos): «Base mensual» y «Resumen Import»
-
-El flujo de ANUAL_PRO - IMPORTACIONES (proyecto) en la página (`sunat_impo.py`, base `impo-base`):
-1. Subir una vez el **ANUAL_PRO - IMPORTACIONES** (.xlsm o .xlsx): diccionarios PARTIDAS (con la tabla CUODE), UNICOS
-   (PAISES, EMPRESAS, PROD_UNICOS) y su hoja ORIGEN.
-2. Cada mes, la base tal como llega (**M_AAAAMM.xlsx**: aduana, ruc, partida, fob, flete, seguro, kilos, pais_adqui,
-   cuode, periodo…). **No hay limpieza**: entran todas las filas de la aduana de Iquitos (226); las de otra aduana se
-   marcan y no entran.
-3. Clasificación como la hoja ORIGEN: la partida manda si su FUENTE es MANUAL y tiene tipo; si no, el CUODE de la fila;
-   si no hay CUODE, la partida; si nada, «clasificar». CIF = FOB + flete + seguro; producto de la partida corregido
-   con PROD_UNICOS; empresa y país por código.
-4. **ESTAD propuesto** (Cuadro N° 16): por categoría, FOB redondeado a miles fila por fila (como el CUADRO 16), contra
-   el ESTAD cargado; «Pasar al ESTAD» lo guarda. Revisión: empresas sin razón social (padrón de RUC) y partidas sin
-   clasificar o sin nombre común (la categoría elegida queda como MANUAL).
-5. **Resumen Import**: datos destacados y el borrador de los párrafos de la síntesis («Las importaciones por la aduana
-   de Iquitos fueron de USD … millones en … provenientes de …; las compras correspondieron principalmente a …»).
-
-Con las bases 2024–2026 el total coincide con el ESTAD casi todos los meses; la clasificación por CUODE difiere del
-ESTAD antiguo, que ponía azúcar o aceite de soya en «Bienes no duraderos» (el CUODE los pone en «Materias para industria»).
-
-El antiguo scraper de Infotrade (EXPORT/*.ipynb) ya no se usa.
 
 ## Ejecución del presupuesto (fase 3)
 
@@ -509,7 +286,7 @@ Cada fila se reconoce por su etiqueta (`concepto`), porque cada región ordena y
 
 ## Cuadros y gráficos BCRP
 
-En cada sector con cuadros (pesca, hidrocarburos, empleo, gasto corriente e inversión pública) la pestaña **«Cuadros y
+En cada sector con cuadros (manufactura, empleo, gasto corriente e inversión pública) la pestaña **«Cuadros y
 gráficos BCRP»** arma los cuadros, gráficos y anexos de la síntesis con su formato (tomado de las síntesis de junio
 2026): Arial, filetes horizontales, miles con espacio y decimales con coma, notas de fuente y elaboración; los gráficos,
 barras celestes con borde azul y el mismo mes de cada año en blanco («J.24 J A S … J.25»); los anexos, horizontales,
@@ -577,32 +354,24 @@ Todos piden el usuario y la contraseña (autenticación básica), salvo `/salud`
 | GET | `/v1/estado` | Por base: filas, departamentos y periodo cargado; última carga |
 | GET | `/v1/descargas/vista-previa` | Primeras filas y conteo de lo que se descargaría |
 | GET | `/v1/descargas` | El archivo: `formato=xlsx` (una hoja por base), `csv` (un `.zip` si son varias) o `json` (paginado) |
-| POST | `/v1/cargas` | Sube CSV del scraper, el `.zip` de `Scrapeo/output`, `PIM_Funcion.xlsx`, los Excel de pesca o el de empleo |
-| GET | `/v1/hidrocarburos/almacen` | Archivos y MB guardados por el flujo de hidrocarburos, última carga y corridas |
-| POST | `/v1/hidrocarburos/cargar` | Carga en las bases los CSV nuevos o modificados del almacén y el mapa (`todo=true`: todos) |
-| POST | `/v1/hidrocarburos/actualizar?modo=diario\|mensual` | Lanza el flujo de PERUPETRO en GitHub Actions |
-| GET | `/v1/hidrocarburos/archivos` · `/v1/hidrocarburos/archivos/descargar?id=` | Lista y descarga los archivos del almacén |
+| POST | `/v1/cargas` | Sube CSV del scraper, el `.zip` de `Scrapeo/output`, `PIM_Funcion.xlsx`, el IVFM, el Excel de empleo o las SERIES |
 | GET | `/v1/mef` | Si el botón del MEF está configurado y las últimas corridas del scraper en GitHub |
 | POST | `/v1/mef/actualizar` | Lanza el scraper del MEF en GitHub Actions (`desde`, `hasta` AAAA-MM opcionales; `prueba=true`) |
 | GET | `/v1/empleo` | Si el botón de empleo está configurado y las últimas corridas de su scraper |
 | POST | `/v1/empleo/actualizar` | Lanza el scraper de empleo (`regiones=LOR,SMN,UCA` o `TODAS`) |
 | GET | `/v1/descargas/empleo` | Empleo en el formato LONG del scraper, una hoja (`regiones=Loreto,San Martín` o `todas`; `desde`, `hasta` opcionales; `formato=xlsx`, `csv` o `json`) |
-| GET | `/v1/cuadros/pesca` | Producción pesquera de Loreto, San Martín o Ucayali (`departamento=16/22/25`, `periodo`, `comparar`, `formato`); en Loreto, también el Cuadro Nº 07 |
 | GET | `/v1/cuadros/ejecucion` | Gasto corriente (`sector=gasto`) o inversión (`sector=inversion`) de un departamento: `periodo`, `comparar` (año), `formato=json` o `xlsx` |
 | GET | `/v1/variaciones` | Principales variaciones de la inversión (`departamento`, `periodo`, `comparar`) |
 | GET | `/v1/proyectos` | Proyectos detrás de las variaciones del último mes calculado |
 | POST | `/v1/proyectos/actualizar` | Lanza la consulta de proyectos en GitHub Actions |
 | GET | `/v1/contraste/ejecucion?departamento=&sector=` | Lo guardado en la página contra lo publicado por el MEF (vista anual, de los CONTROL del scraper) |
-| GET | `/v1/consulta?q=&departamento=&sector=` | Asistente flotante de la página (sin IA): responde con los cuadros del sector que nombra la pregunta o del de la página abierta: pesca, hidrocarburos, manufactura, empleo, exportaciones e importaciones (`app/asistente.py`); gasto e inversión pasan a la consulta fiscal |
+| GET | `/v1/consulta?q=&departamento=&sector=` | Asistente flotante de la página (sin IA): responde con los cuadros del sector que nombra la pregunta o del de la página abierta: manufactura y empleo (`app/asistente.py`); gasto e inversión pasan a la consulta fiscal |
 | GET | `/v1/fiscal/consulta?q=&departamento=&sector=` | Consulta fiscal (gasto e inversión): lee una pregunta en palabras sencillas con reglas fijas, sin IA, y responde con las cifras de los cuadros de ejecución (`app/fiscal/consulta.py`) |
 | POST | `/v1/bcrp/excel` | Excel de un cuadro de «Cuadros y gráficos BCRP» con el formato de la síntesis |
 | GET | `/v1/fiscal/archivos` | Excel de los notebooks fiscales guardados (procesamiento, variaciones, proyectos) |
 | GET | `/v1/fiscal/archivos/descargar?nombre=` | Descarga uno de esos Excel |
 | POST | `/v1/fiscal/procesar` | Lanza `Fiscal_Procesamiento` en GitHub Actions |
 | GET / POST | `/v1/ipc`, `/v1/ipc/actualizar` | IPC de Lima cargado / traerlo del BCRP |
-| GET | `/v1/cuadros/hidrocarburos` | Producción, gráfico, anexo por lote y canon de un departamento (`departamento=16`, `periodo` opcional, `formato=json` o `xlsx`) |
-| GET | `/v1/cuadros/hidrocarburos/empresas` | Producción anual por empresa operadora (`departamento=16` o `todos`, `producto=PETROLEO`, `LIQUIDOS` o `GAS NATURAL`, `formato=json` o `xlsx`) |
-| GET | `/v1/cuadros/hidrocarburos/exportaciones` | Exportaciones de crudo por empresa y lote que operaba (`departamento=16`, `lote` opcional, `sin_lote=true` para incluir a Petroperú y Perupetro, `formato=json` o `xlsx`) |
 | GET | `/v1/cuadros/empleo` | Cuadro, gráfico y anexo de empleo de un departamento (`departamento=16`, `periodo=2026-08` opcional, `formato=json` o `xlsx`) |
 | GET | `/docs` | Documentación interactiva |
 

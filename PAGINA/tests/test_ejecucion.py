@@ -4,12 +4,10 @@ import io
 from datetime import date
 
 import pandas as pd
-import pytest
 from openpyxl import Workbook, load_workbook
 
 from app.fiscal import ipc
 from tests.test_api import _csv, zip_de
-from tests.test_hidrocarburos import cliente  # noqa: F401  (misma base vacía por prueba)
 
 M = 1e5                                   # los montos de abajo × 100 mil soles: 1000 → S/ 100 millones
 CARPETA = {"GobNacional": "Gobierno Nacional", "GobRegional": "Gobierno Regional", "Municipalidad": "Gobierno Municipal"}
@@ -56,15 +54,6 @@ def ipc_xlsx(valor_2026=105.0):
     buf = io.BytesIO()
     wb.save(buf)
     return buf.getvalue()
-
-
-@pytest.fixture()
-def datos(cliente):  # noqa: F811
-    r = cliente.post("/v1/cargas", files=[("archivos", ("output.zip", zip_de(scraper()), "application/zip")),
-                                          ("archivos", ("IPC.xlsx", ipc_xlsx(), "application/octet-stream"))])
-    assert r.status_code == 200, r.text
-    assert any("IPC de Lima" in a for a in r.json()["avisos"])
-    return cliente
 
 
 def test_gasto_corriente_real_y_nominal(datos):
@@ -128,13 +117,13 @@ def test_variaciones_alarmantes(datos):
     assert [f["item"] for f in muni["aumentos"]][0] == "MUNICIPALIDAD PROVINCIAL DE MAYNAS"
 
 
-def test_sin_ipc_queda_nominal(cliente):  # noqa: F811
+def test_sin_ipc_queda_nominal(cliente):
     cliente.post("/v1/cargas", files=[("archivos", ("output.zip", zip_de(scraper()), "application/zip"))])
     c = cliente.get("/v1/cuadros/ejecucion?departamento=16&sector=gasto").json()["cuadros"]
     assert not c["real"] and c["niveles"][-1]["var_mes"] is None and c["niveles"][-1]["var_mes_nominal"] == 12.0
 
 
-def test_ipc_del_bcrp(cliente, monkeypatch):  # noqa: F811
+def test_ipc_del_bcrp(cliente, monkeypatch):
     series = {"PN38705PM": {"2026-08": 113.1, "2026-09": 113.4, "2026-10": 0.2},     # 0,2 % no es un índice
               "PN01270PM": {"2021-11": 100.1, "2021-12": 100.5}}                    # base anterior: terminó en 2021
     monkeypatch.setattr(ipc, "de_bcrp", lambda serie=None: series[serie])
@@ -248,7 +237,7 @@ def test_deuda_desglosada_vuelve_al_formato_del_scraper():
     assert deuda["CLASIFICACION"].tolist() == ["AMORTIZACION", "INTERESES Y COMISIONES"] and deuda["DEVENGADO"].sum() == 9.0
 
 
-def test_ipc_se_refresca_solo(cliente, monkeypatch):  # noqa: F811
+def test_ipc_se_refresca_solo(cliente, monkeypatch):
     """Sin Drive: al IPC al que le falta el mes anterior se lo trae del BCRP, a lo más una vez por día."""
     llamadas = []
     monkeypatch.setattr(ipc, "actualizar_bcrp", lambda: llamadas.append(1))
@@ -285,7 +274,7 @@ def test_pagina_carga_los_cuadros_bcrp(datos):
     assert "window.BCRP" in datos.get("/static/bcrp.js").text
 
 
-def test_contraste_con_lo_publicado_por_el_mef(cliente):  # noqa: F811
+def test_contraste_con_lo_publicado_por_el_mef(cliente):
     """Los CSV de CONTROL del scraper traen la vista anual del MEF; la página la compara con lo que tiene guardado."""
     s = {k: v for k, v in scraper().items()}
     ctl = lambda nivel, ref: _csv(pd.DataFrame([dict(AÑO=2025, DEPARTAMENTO="16: LORETO", COD_GENERICA="5-21", DEV_REF_ANUAL=ref, DEV_SUMA_MESES=ref, ESTADO="OK")]))
@@ -362,7 +351,7 @@ def inei_xlsx(meses):
     return buf.getvalue()
 
 
-def test_ipc_del_inei_manda(cliente, monkeypatch):  # noqa: F811
+def test_ipc_del_inei_manda(cliente, monkeypatch):
     """El Excel del INEI se reconoce por su nombre y contenido; mientras esté cargado, el BCRP no lo reemplaza."""
     meses = {(2025, m): 115.0 + m / 10 for m in range(1, 13)} | {(2026, m): 116.0 + m / 10 for m in range(1, 11)}
     r = cliente.post("/v1/cargas", files=[("archivos", ("n01_indice-precios_al_consumidor-lm_oct26.xlsx", inei_xlsx(meses), "application/octet-stream"))])

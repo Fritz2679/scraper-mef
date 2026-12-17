@@ -160,3 +160,41 @@ def test_sectores_aparte_del_total(cliente):
     assert [x["sector"] for x in lor][:2] == ["Agrícola", "Minería"] and next(x for x in lor if x["sector"] == "Comercio")["valores"]["2026-04"] == 10469
     ws = load_workbook(io.BytesIO(cliente.get("/v1/empleo/sectores?desde=2025&actividad=Todos&formato=xlsx").content))["Trabajadores"]
     assert (ws["A4"].value, ws["B4"].value, ws["C4"].value) == ("Región", "Sector", "Ene. 2025")
+
+
+def _servidor():
+    """EMPLEO/automatizacion/empleo_servidor.py, cargado por su ruta (no es un paquete)."""
+    import importlib.util
+    from pathlib import Path
+    ruta = Path(__file__).resolve().parents[2] / "EMPLEO" / "automatizacion" / "empleo_servidor.py"
+    spec = importlib.util.spec_from_file_location("empleo_servidor", ruta)
+    m = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(m)
+    return m
+
+
+def test_desde_acepta_anio_o_mes_y_recorta_los_meses_anteriores():
+    import argparse
+    s = _servidor()
+    assert s.periodo_desde("2016") == "2016" and s.periodo_desde(" 2023-07 ") == "2023-07"
+    for malo in ("2015", "2015-12", "2023-13", "23-07", "julio"):
+        with pytest.raises(argparse.ArgumentTypeError):
+            s.periodo_desde(malo)
+    df = pd.DataFrame({"AÑO": [2023, 2023, 2023, 2024], "MES": [5, 6, 7, 1], "EMPLEO": [1, 2, 3, 4]})
+    assert s.recortar(df, "2023-06")["EMPLEO"].tolist() == [2, 3, 4]
+    # el notebook recibe solo el año: filtra por año y el servidor quita los meses anteriores
+    assert any(c.count("DESDE_ANIO = 2023") for c in s.celdas("18", "2023-06"))
+
+
+def test_actualizar_empleo_valida_el_desde(monkeypatch):
+    from app.fiscal import mef
+    lanzados = []
+    monkeypatch.setattr(mef, "configurado", lambda: True)
+    monkeypatch.setattr(mef, "lanzar", lambda nombre, inputs: lanzados.append(inputs))
+    monkeypatch.delenv("APP_CLAVE", raising=False)
+    c = cliente_http()
+    for desde in ("", "2016", "2023-07"):
+        assert c.post(f"/v1/empleo/actualizar?regiones=TODAS&desde={desde}").status_code == 200, desde
+    assert [x["desde"] for x in lanzados] == ["", "2016", "2023-07"]
+    for desde in ("2015-12", "2023-13", "2023-7", "abc"):
+        assert c.post(f"/v1/empleo/actualizar?regiones=TODAS&desde={desde}").status_code == 422, desde
