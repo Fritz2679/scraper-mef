@@ -28,6 +28,9 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
         run: |
+          if [ "$(date -u +%Y%m)" \< "202701" ]; then        # la primera corrida mensual del día 16 es la de enero de 2027
+            echo "Antes de enero de 2027 no se hace nada (la primera corrida mensual es la del 16 de enero)."; exit 0
+          fi
           desde=$(date -u +%Y-%m-16T00:00:00Z)
           hechas=$(gh api "repos/$REPO/actions/workflows/fiscal_scraper.yml/runs?per_page=50&created=>=$desde" \
             --jq '[.workflow_runs[] | select(.display_title == "Scraper del MEF · año en curso")

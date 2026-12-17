@@ -47,6 +47,9 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
         run: |
+          if [ "$(date -u +%Y%m)" \< "202701" ]; then        # la primera corrida mensual del día 16 es la de enero de 2027
+            echo "Antes de enero de 2027 no se hace nada (la primera corrida mensual es la del 16 de enero)."; echo "listo=false" >> "$GITHUB_OUTPUT"; exit 0
+          fi
           dia=$((10#$(date -u +%d)))
           if [ "$dia" -ge 16 ]; then desde=$(date -u +%Y-%m-16T00:00:00Z); else desde=$(date -u -d "$(date -u +%Y-%m-01) -1 month" +%Y-%m-16T00:00:00Z); fi
           corridas() { gh api "repos/$REPO/actions/workflows/$1/runs?per_page=100&created=>=$desde" --jq '.workflow_runs'; }
