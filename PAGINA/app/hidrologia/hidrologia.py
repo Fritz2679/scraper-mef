@@ -839,6 +839,37 @@ def texto_alerta(a):
             "a_verificar": "A verificar", "normal": "Sin alerta", "sin_umbral": "Sin umbral", "sin_dato": "Sin dato reciente"}[a["estado"]]
 
 
+def _alerta_publica(a):
+    """La alerta tal como la ve un invitado: solo lo que publica SENAMHI, sin el doble control de la página (estado interno,
+    alerta calculada, color leído ni motivos). Lo calculado sin confirmar o que no pasó los controles queda «Sin reporte de SENAMHI»."""
+    if not a:
+        return a
+    out = {"variable": a["variable"]} if "variable" in a else {}
+    est = a.get("estado")
+    if est in ("sin_confirmar", "a_verificar"):
+        return {**out, "estado": "sin_reporte", "nivel": None, "baja": None, "texto": "Sin reporte de SENAMHI", "motivos": []}
+    texto = "" if est == "sin_dato" else str(a.get("texto") or "").removesuffix(" · confirmada").removeprefix("Según SENAMHI: ")
+    return {**out, "estado": "senamhi" if est in ("confirmada", "senamhi") else est, "nivel": a.get("nivel"), "baja": a.get("baja"),
+            "texto": texto, "motivos": []}
+
+
+def estaciones_publicas(estaciones):
+    """Copia de estaciones_de() para un invitado: cada alerta (de la estación y de cada variable) pasa por _alerta_publica.
+    No toca el catálogo en memoria."""
+    out = []
+    for e in estaciones:
+        e2 = {**e, "variables": {}}
+        if "alerta" in e:
+            e2["alerta"] = _alerta_publica(e["alerta"])
+        for var, v in e["variables"].items():
+            v2 = dict(v)
+            if v.get("ultimo"):
+                v2["ultimo"] = {**v["ultimo"], "alerta": _alerta_publica(v["ultimo"].get("alerta"))}
+            e2["variables"][var] = v2
+        out.append(e2)
+    return out
+
+
 def _codigos(departamento):
     """Estaciones de un departamento («16», «22», «25»; «todos» = todo el país): las que SENAMHI marca con ese departamento
     y, de las que no traen departamento, las de la dirección zonal que lo atiende. {código: True si el departamento es seguro}."""
