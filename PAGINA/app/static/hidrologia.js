@@ -295,7 +295,15 @@
       g.innerHTML = `<div class="scroll"><div class="hid-marco"><div class="hid-lienzo"></div><div class="hid-nav"></div></div></div>
         <div class="fila"><button class="btn" type="button" data-a="copiar">Copiar</button><button class="btn sec" type="button" data-a="png">PNG</button><button class="btn sec" type="button" data-a="svg">SVG</button>
           <button class="btn sec" type="button" data-a="csv">Datos del gráfico (CSV)</button><span class="nota" data-msj></span></div>
-        <p class="nota">${e0.modo === "rango" ? "" : "Marca arriba los años que quieres comparar. "}Arrastra el recuadro de la barra de abajo para moverte en el tiempo, o estira sus bordes para elegir el tramo. Haz clic en una serie de la leyenda para mostrarla u ocultarla.${HIDRO.invitado ? " Los umbrales y el <b>promedio histórico</b> (el nivel o caudal típico de cada día del año) son los que publica SENAMHI para la estación. Un aro suelto es un dato atípico, que se muestra aparte de la línea." : ` Los umbrales son los que publica SENAMHI para la estación. El <b>promedio histórico</b> también es de SENAMHI: el nivel (o caudal) típico de cada día del año en esa estación. Es la misma curva todos los años, por eso se ve más suave que cualquier año real. SENAMHI no dice de qué años la calcula, así que no se puede saber qué periodo abarca: puede incluir años anteriores a los de esta página. Un aro suelto es un <b>dato dudoso</b>: un pico de uno o dos días que sube y vuelve al nivel de antes, imposible en un río (por ejemplo, 12 m en un día). Se muestra aparte de la línea, pero sigue en los archivos con la marca DATO_DUDOSO.`}</p>`;
+        <ul class="nota hid-notas hid-graf-notas">
+          ${e0.modo === "rango" ? "" : "<li><b>Años:</b> marca arriba los que quieres comparar.</li>"}
+          <li><b>Tramo:</b> arrastra el recuadro de la barra de abajo para moverte en el tiempo, o estira sus bordes para elegir el tramo.</li>
+          <li><b>Series:</b> haz clic en una serie de la leyenda para mostrarla u ocultarla.</li>
+          <li><b>Umbrales:</b> son los que publica SENAMHI para la estación.</li>
+          <li><b>Promedio histórico:</b> también es de SENAMHI; es el nivel o caudal típico de cada día del año en esa estación.</li>
+          ${HIDRO.invitado ? "<li><b>Aro suelto:</b> dato atípico, que se muestra aparte de la línea.</li>" : `<li><b>Periodo del promedio:</b> SENAMHI no dice de qué años lo calcula; puede incluir años anteriores a los de esta página. Es la misma curva todos los años.</li>
+          <li><b>Aro suelto:</b> dato dudoso, un pico de uno o dos días que sube y vuelve al nivel de antes, imposible en un río (por ejemplo, 12 m en un día).</li>
+          <li><b>En los archivos:</b> el dato dudoso se conserva, con la marca DATO_DUDOSO.</li>`}</ul>`;
       atar(g);
       pintar();
     }

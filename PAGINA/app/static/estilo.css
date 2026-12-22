@@ -379,7 +379,7 @@ tr.nueva-region td { border-top: 2px solid var(--hair); }
 .hid-lienzo .hid-guia { top: 0; bottom: auto; }
 .hid-mapa { position: relative; z-index: 0; isolation: isolate; height: 520px; border: 1px solid var(--hair); border-radius: 12px; overflow: hidden; background: var(--panel); }
 .hid-mapa .loading, .hid-mapa .err-box { margin: 16px; }
-.hid-notas { list-style: none; padding: 0; display: flex; flex-direction: column; gap: 4px; line-height: 1.45; } .hid-notas b { color: var(--ink); }
+.hid-notas { list-style: none; padding: 0; display: flex; flex-direction: column; gap: 4px; line-height: 1.45; } .hid-notas b { color: var(--ink); } .hid-graf-notas { margin-top: 12px; }
 .hid-ley { display: flex; flex-wrap: wrap; gap: 14px; font-size: 12px; color: var(--mid); }
 .hid-ley i { display: inline-block; width: 11px; height: 11px; border-radius: 50%; border: 1.5px solid #333; margin-right: 6px; vertical-align: -1px; }
 .hid-largo { max-height: 460px; overflow-y: auto; }
