@@ -1636,7 +1636,7 @@
     } else if (id === "compartir") {
       cuerpo = '<div id="compartir-caja"></div>';
     } else if (id === "hidro-peru") {
-      cuerpo = `<p class="lead">Nivel y caudal de los ríos de todo el país, de la red de monitoreo hidrológico de SENAMHI: el mapa de las estaciones, la situación de cada una, su hidrograma y la descarga de los datos. Cada región (Loreto, San Martín, Ucayali) tiene además su propia sección Hidrología.</p><div id="hidrologia-peru"></div>`;
+      cuerpo = `<p class="lead">Nivel y caudal de los ríos de todo el país, de la red de monitoreo hidrológico de SENAMHI: el mapa de las estaciones, la situación de cada una, su hidrograma y la descarga de los datos.${INVITADO ? "" : " Cada región (Loreto, San Martín, Ucayali) tiene además su propia sección Hidrología."}</p><div id="hidrologia-peru"></div>`;
     } else if (id === "act-mef") cuerpo = cajaScraper("mef") + cajaSubida("sub-ipc", IPC_TXT);
     else if (id === "act-empleo") cuerpo = cajaScraper("empleo");
     else if (id === "act-archivos") cuerpo = cajaSubida("sub-todo", "La página reconoce de qué sector y región es cada archivo. Se reemplazan los meses y departamentos que traigan; lo demás se conserva.",

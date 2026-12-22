@@ -38,11 +38,18 @@
   // estados: confirmada (la página y el mapa de SENAMHI coinciden) · senamhi (solo SENAMHI marca alerta) · sin_confirmar (calculada,
   // falta el color de SENAMHI) · a_verificar (no pasó los controles) · normal · sin_umbral · sin_dato (dato viejo)
   const CLASE = { confirmada: "", senamhi: "", sin_confirmar: " hid-sinconf", a_verificar: " hid-verificar", normal: "", sin_umbral: "", sin_dato: " hid-sindato" };
+  // al invitado solo se le muestra lo que publica SENAMHI: sin el doble control de la página ni sus motivos. Lo calculado sin
+  // confirmar o que no pasó los controles queda como «Sin reporte de SENAMHI» (nunca se le muestra una alerta no publicada)
+  function paraInvitado(a) {
+    if (!a || !HIDRO.invitado) return a;
+    if (a.estado === "sin_confirmar" || a.estado === "a_verificar") return { ...a, estado: "sin_reporte", nivel: null, texto: "Sin reporte de SENAMHI", motivos: [] };
+    return { ...a, texto: String(a.texto || "").replace(/ · confirmada$/, "").replace(/^Según SENAMHI: /, ""), motivos: [] };
+  }
   function alerta(u) {
-    const a = u && u.alerta;
+    const a = paraInvitado(u && u.alerta);
     if (!a || a.estado === "sin_umbral") return null;
     const nivel = a.nivel === "roja" ? "rojo" : a.nivel === "amarilla" ? "amarillo" : a.nivel || "normal";
-    return { nivel: ["normal", "amarillo", "naranja", "rojo"].includes(nivel) && a.estado !== "a_verificar" && a.estado !== "sin_dato" ? nivel : "neutro", texto: a.texto, estado: a.estado, motivos: a.motivos || [], clase: CLASE[a.estado] || "" };
+    return { nivel: ["normal", "amarillo", "naranja", "rojo"].includes(nivel) && a.estado !== "a_verificar" && a.estado !== "sin_dato" && a.estado !== "sin_reporte" ? nivel : "neutro", texto: a.texto, estado: a.estado, motivos: a.motivos || [], clase: CLASE[a.estado] || "" };
   }
   const chip = (a) => a ? `<span class="chip hid-${a.nivel}${a.clase}" title="${esc(a.motivos.join(". "))}">${esc(a.texto)}</span>` : '<span class="nota">sin umbrales</span>';
 
@@ -208,18 +215,18 @@
     const dudosas = pais ? 0 : j.estaciones.filter((e) => !e.departamento_seguro).length;
     const zonas = [...new Set(j.estaciones.map((e) => e.zonal).filter(Boolean))].sort();
     caja.innerHTML = `${pais ? `<div class="caja"><h3>Red de monitoreo hidrológico de SENAMHI</h3>
-        <p>Las ${j.estaciones.length} estaciones con datos, en el mapa. Cada estación se pinta con el color que le da el mapa de SENAMHI. La página además calcula la alerta con los umbrales de SENAMHI: si coincide, la alerta queda <b>confirmada</b>; si no, se muestra igual lo que marca SENAMHI y el motivo se ve en la estación. Solo cuando falta el color de SENAMHI se usa el cálculo de la página, y lo que no pasa los controles se marca aparte. Haz clic en una estación para ver su último dato, el motivo de su alerta y su hidrograma.</p>
+        ${HIDRO.invitado ? `<p>Las ${j.estaciones.length} estaciones con datos, en el mapa. Cada estación se pinta con el color de alerta que le asigna SENAMHI. Haz clic en una estación para ver su último dato y su hidrograma.</p>` : `<p>Las ${j.estaciones.length} estaciones con datos, en el mapa. Cada estación se pinta con el color que le da el mapa de SENAMHI. La página además calcula la alerta con los umbrales de SENAMHI: si coincide, la alerta queda <b>confirmada</b>; si no, se muestra igual lo que marca SENAMHI y el motivo se ve en la estación. Solo cuando falta el color de SENAMHI se usa el cálculo de la página, y lo que no pasa los controles se marca aparte. Haz clic en una estación para ver su último dato, el motivo de su alerta y su hidrograma.</p>`}
         <div class="fila"><label class="campo">Dirección zonal<select id="hid-dz"><option value="">Todas</option>${zonas.map((z) => `<option value="${z}">${esc(ZONAS[z] || "DZ " + z)}</option>`).join("")}</select></label>
           <label class="campo">Estación<select id="hid-buscar"></select></label></div>
         <div class="hid-mapa" id="hid-mapa"><div class="loading"><span class="spin"></span>Cargando el mapa…</div></div>
         <div class="hid-ley">${[["normal", "Sin alerta"], ["amarillo", "Alerta amarilla"], ["naranja", "Alerta naranja"], ["rojo", "Alerta roja"]].map(([k, t]) => `<span><i style="background:${PUNTO[k]}"></i>${t}</span>`).join("")}
-          <span><i class="sinconf"></i>Calculada, sin confirmar con SENAMHI</span><span><i class="verificar"></i>A verificar (sin color de SENAMHI y no pasó los controles)</span><span><i class="sindato"></i>Sin dato reciente</span></div></div>` : ""}
+          ${HIDRO.invitado ? `<span><i style="background:${PUNTO.neutro}"></i>Sin reporte de SENAMHI</span>` : `<span><i class="sinconf"></i>Calculada, sin confirmar con SENAMHI</span><span><i class="verificar"></i>A verificar (sin color de SENAMHI y no pasó los controles)</span>`}<span><i class="sindato"></i>Sin dato reciente</span></div></div>` : ""}
       <div class="caja"><h3>Situación de los ríos ${pais ? "del Perú" : "de " + esc(r.nombre)}</h3>
         <p>Último dato de cada estación, comparado con el mismo día del año pasado y con el promedio histórico. Haz clic en una fila para ver su gráfico.</p>
         <div class="scroll${pais ? " hid-largo" : ""}"><table class="hid-tabla"><tr>${pais ? "<th>Dirección zonal</th><th>Departamento</th>" : ""}<th>Río</th><th>Estación</th><th>Variable</th><th>Fecha</th><th class="n">Último dato</th><th class="n">Año anterior</th><th class="n">Promedio histórico</th><th>Alerta de SENAMHI</th></tr>
         ${filas.map(({ e, v, d }, k) => { const u = d.ultimo || {}, dif = (b) => b == null || u.valor == null ? "" : ` <small class="${u.valor - b >= 0 ? "sube" : "baja"}">${u.valor - b >= 0 ? "+" : "−"}${num(Math.abs(u.valor - b))}</small>`;
           return `<tr data-fila="${k}" data-zona="${esc(e.zonal)}" tabindex="0">${pais ? `<td>${esc(ZONAS[e.zonal] || "—")}</td><td>${esc(titulo(e.departamento)) || "—"}</td>` : ""}<td>${esc(titulo(e.rio))}</td><td><b>${esc(titulo(e.estacion))}</b>${e.departamento_seguro || pais ? "" : " *"}</td><td>${VAR[v]} <small>(${esc(d.unidad)})</small></td><td>${dmy(u.fecha)}</td><td class="n"><b>${num(u.valor)}</b></td><td class="n">${num(u.anterior)}${dif(u.anterior)}</td><td class="n">${num(u.promedio)}${dif(u.promedio)}</td><td>${chip(alerta(u))}</td></tr>`; }).join("")}</table></div>
-        <p class="nota">La diferencia en color es cuánto está el río por encima (+) o por debajo (−) de esa referencia. Los umbrales los fija SENAMHI para cada estación: en unas avisan de nivel bajo (vaciante) y en otras de crecida. <b>Alerta:</b> «confirmada» = la página y el mapa de SENAMHI coinciden; «sin confirmar» = solo calculada (falta el color de SENAMHI de hoy); «según SENAMHI» = SENAMHI la marca y la página no la calcula igual (se muestra lo de SENAMHI); «a verificar» = falta el color de SENAMHI y no pasó un control (umbrales incoherentes o salto brusco). Pasa el cursor sobre la alerta para ver el motivo.${dudosas ? ` * SENAMHI no indica el departamento de esa estación: se incluye por pertenecer a la dirección zonal que atiende a ${esc(r.nombre)}.` : ""}${pais ? " El departamento lo da SENAMHI solo para las estaciones principales." : ""}</p></div>
+        <p class="nota">La diferencia en color es cuánto está el río por encima (+) o por debajo (−) de esa referencia. Los umbrales los fija SENAMHI para cada estación: en unas avisan de nivel bajo (vaciante) y en otras de crecida.${HIDRO.invitado ? " <b>Alerta:</b> la que publica SENAMHI para cada estación." : ` <b>Alerta:</b> «confirmada» = la página y el mapa de SENAMHI coinciden; «sin confirmar» = solo calculada (falta el color de SENAMHI de hoy); «según SENAMHI» = SENAMHI la marca y la página no la calcula igual (se muestra lo de SENAMHI); «a verificar» = falta el color de SENAMHI y no pasó un control (umbrales incoherentes o salto brusco). Pasa el cursor sobre la alerta para ver el motivo.`}${dudosas ? ` * SENAMHI no indica el departamento de esa estación: se incluye por pertenecer a la dirección zonal que atiende a ${esc(r.nombre)}.` : ""}${pais ? " El departamento lo da SENAMHI solo para las estaciones principales." : ""}</p></div>
       <div class="caja"><h3>Hidrograma</h3>
         <div class="fila"><label class="campo">Estación<select id="hid-est">${j.estaciones.map((e) => `<option value="${esc(e.codigo)}">${esc(titulo(e.rio))} · ${esc(titulo(e.estacion))}</option>`).join("")}</select></label>
           <label class="campo">Variable<select id="hid-var"></select></label>
@@ -278,7 +285,7 @@
       g.innerHTML = `<div class="scroll"><div class="hid-marco"><div class="hid-lienzo"></div><div class="hid-nav"></div></div></div>
         <div class="fila"><button class="btn" type="button" data-a="copiar">Copiar</button><button class="btn sec" type="button" data-a="png">PNG</button><button class="btn sec" type="button" data-a="svg">SVG</button>
           <button class="btn sec" type="button" data-a="csv">Datos del gráfico (CSV)</button><span class="nota" data-msj></span></div>
-        <p class="nota">${e0.modo === "rango" ? "" : "Marca arriba los años que quieres comparar. "}Arrastra el recuadro de la barra de abajo para moverte en el tiempo, o estira sus bordes para elegir el tramo. Haz clic en una serie de la leyenda para mostrarla u ocultarla. Los umbrales son los que publica SENAMHI para la estación. El <b>promedio histórico</b> también es de SENAMHI: el nivel (o caudal) típico de cada día del año en esa estación. Es la misma curva todos los años, por eso se ve más suave que cualquier año real. SENAMHI no dice de qué años la calcula, así que no se puede saber qué periodo abarca: puede incluir años anteriores a los de esta página. Un aro suelto es un <b>dato dudoso</b>: un pico de uno o dos días que sube y vuelve al nivel de antes, imposible en un río (por ejemplo, 12 m en un día). Se muestra aparte de la línea, pero sigue en los archivos con la marca DATO_DUDOSO.</p>`;
+        <p class="nota">${e0.modo === "rango" ? "" : "Marca arriba los años que quieres comparar. "}Arrastra el recuadro de la barra de abajo para moverte en el tiempo, o estira sus bordes para elegir el tramo. Haz clic en una serie de la leyenda para mostrarla u ocultarla.${HIDRO.invitado ? " Los umbrales y el <b>promedio histórico</b> (el nivel o caudal típico de cada día del año) son los que publica SENAMHI para la estación. Un aro suelto es un dato atípico, que se muestra aparte de la línea." : ` Los umbrales son los que publica SENAMHI para la estación. El <b>promedio histórico</b> también es de SENAMHI: el nivel (o caudal) típico de cada día del año en esa estación. Es la misma curva todos los años, por eso se ve más suave que cualquier año real. SENAMHI no dice de qué años la calcula, así que no se puede saber qué periodo abarca: puede incluir años anteriores a los de esta página. Un aro suelto es un <b>dato dudoso</b>: un pico de uno o dos días que sube y vuelve al nivel de antes, imposible en un río (por ejemplo, 12 m en un día). Se muestra aparte de la línea, pero sigue en los archivos con la marca DATO_DUDOSO.`}</p>`;
       atar(g);
       pintar();
     }
@@ -402,11 +409,12 @@
   // estilo del punto según el doble control: color pleno solo si la alerta está confirmada (o la marca SENAMHI); «sin confirmar» lleva
   // un anillo discontinuo y «a verificar» o sin dato reciente van en gris: nunca se pinta una alerta que no pasó los controles
   function estiloDe(e) {
-    const a = e.alerta, st = a ? a.estado : "sin_umbral";
+    const a = paraInvitado(e.alerta), st = a ? a.estado : "sin_umbral";
     const nivel = a && a.nivel ? { roja: "rojo", amarilla: "amarillo", naranja: "naranja", normal: "normal" }[a.nivel] : null;
     if (st === "confirmada" || st === "senamhi") return { fillColor: PUNTO[nivel], color: "#333", weight: 1.5, dashArray: null };
     if (st === "sin_confirmar") return { fillColor: PUNTO[nivel], color: "#7A5B00", weight: 2.5, dashArray: "3 2" };
     if (st === "a_verificar") return { fillColor: PUNTO.neutro, color: "#C2185B", weight: 2.5, dashArray: "3 2" };
+    if (st === "sin_reporte") return { fillColor: PUNTO.neutro, color: "#333", weight: 1.5, dashArray: null };
     if (st === "sin_dato") return { fillColor: "#F5F5F5", color: "#9AA0AA", weight: 1.5, dashArray: "2 3" };
     return { fillColor: PUNTO.normal, color: "#333", weight: 1.5, dashArray: null };
   }
@@ -445,9 +453,9 @@
     const puntos = {};
     const ultimo = (e) => Object.entries(e.variables).map(([v, d]) => d.ultimo ? `<div>${VAR[v]}: <b>${num(d.ultimo.valor)}</b> ${esc(d.unidad)} <small>(${dmy(d.ultimo.fecha)})</small></div>` : "").join("");
     estaciones.filter((e) => e.lat != null).forEach((e) => {
-      const p = L.circleMarker([e.lat, e.lon], { radius: 6, fillOpacity: 1, ...estiloDe(e) });
+      const p = L.circleMarker([e.lat, e.lon], { radius: 6, fillOpacity: 1, ...estiloDe(e) }), al = paraInvitado(e.alerta);
       p.bindTooltip(`${titulo(e.estacion)} · ${titulo(e.rio)}`, { direction: "top", offset: [0, -6] });
-      p.bindPopup(`<div class="hid-pop"><b>${esc(titulo(e.estacion))}</b><span>${esc(titulo(e.rio))} · ${esc(ZONAS[e.zonal] || "")}${e.departamento ? " · " + esc(titulo(e.departamento)) : ""}</span>${ultimo(e)}${e.alerta && e.alerta.estado !== "sin_umbral" ? `<div class="hid-al"><b>${esc(e.alerta.texto)}</b>${e.alerta.motivos.length ? `<ul>${e.alerta.motivos.map((m) => `<li>${esc(m)}</li>`).join("")}</ul>` : ""}</div>` : ""}<button class="btn chico" type="button" data-ver="${esc(e.codigo)}">Ver hidrograma</button></div>`);
+      p.bindPopup(`<div class="hid-pop"><b>${esc(titulo(e.estacion))}</b><span>${esc(titulo(e.rio))} · ${esc(ZONAS[e.zonal] || "")}${e.departamento ? " · " + esc(titulo(e.departamento)) : ""}</span>${ultimo(e)}${al && al.estado !== "sin_umbral" ? `<div class="hid-al"><b>${esc(al.texto)}</b>${al.motivos.length ? `<ul>${al.motivos.map((m) => `<li>${esc(m)}</li>`).join("")}</ul>` : ""}</div>` : ""}<button class="btn chico" type="button" data-ver="${esc(e.codigo)}">Ver hidrograma</button></div>`);
       p.on("popupopen", (ev) => { const b = ev.popup.getElement().querySelector("[data-ver]"); if (b) b.onclick = async () => { m.closePopup(); await salir(); verHidrograma(e.codigo); }; });
       puntos[e.codigo] = { p, e };
     });
