@@ -137,8 +137,8 @@
 
   // ── Grupos e índice desplegable ──
   function pintarGrupos() {
-    const g = Object.fromEntries(Object.entries({ lor: ["Loreto", "LOR"], smn: ["San Martín", "SMN"], uca: ["Ucayali", "UCA"], tres: ["Perú", "Nacional · LOR · SMN · UCA"] }).filter(([k]) => GRUPOS[k]));
-    $("grupos").innerHTML = Object.entries(g).map(([k, [n, c]]) => `<button type="button" data-grupo="${k}" aria-pressed="${k === grupo}">${esc(n)}<small>${esc(c)}</small></button>`).join("");
+    const g = Object.fromEntries(Object.entries({ lor: ["Loreto", "LOR"], smn: ["San Martín", "SMN"], uca: ["Ucayali", "UCA"], tres: ["Perú", ""] }).filter(([k]) => GRUPOS[k]));
+    $("grupos").innerHTML = Object.entries(g).map(([k, [n, c]]) => `<button type="button" data-grupo="${k}" aria-pressed="${k === grupo}">${esc(n)}${c ? `<small>${esc(c)}</small>` : ""}</button>`).join("");
     document.querySelectorAll("[data-grupo]").forEach((b) => b.addEventListener("click", () => { location.hash = `${b.dataset.grupo}-${planos(b.dataset.grupo)[0]}`; }));
   }
   function pintarIndice() {
