@@ -43,6 +43,7 @@
   function paraInvitado(a) {
     if (!a || !HIDRO.invitado) return a;
     if (a.estado === "sin_confirmar" || a.estado === "a_verificar") return { ...a, estado: "sin_reporte", nivel: null, texto: "Sin reporte de SENAMHI", motivos: [] };
+    if (a.estado === "sin_dato") return { ...a, texto: "", motivos: [] };      // dato viejo: sin rótulo (la fecha del dato sí se ve)
     return { ...a, texto: String(a.texto || "").replace(/ · confirmada$/, "").replace(/^Según SENAMHI: /, ""), motivos: [] };
   }
   function alerta(u) {
@@ -51,7 +52,7 @@
     const nivel = a.nivel === "roja" ? "rojo" : a.nivel === "amarilla" ? "amarillo" : a.nivel || "normal";
     return { nivel: ["normal", "amarillo", "naranja", "rojo"].includes(nivel) && a.estado !== "a_verificar" && a.estado !== "sin_dato" && a.estado !== "sin_reporte" ? nivel : "neutro", texto: a.texto, estado: a.estado, motivos: a.motivos || [], clase: CLASE[a.estado] || "" };
   }
-  const chip = (a) => a ? `<span class="chip hid-${a.nivel}${a.clase}" title="${esc(a.motivos.join(". "))}">${esc(a.texto)}</span>` : '<span class="nota">sin umbrales</span>';
+  const chip = (a) => a && !a.texto ? "" : a ? `<span class="chip hid-${a.nivel}${a.clase}" title="${esc(a.motivos.join(". "))}">${esc(a.texto)}</span>` : '<span class="nota">sin umbrales</span>';
 
   // ── el hidrograma, con el aspecto del de SENAMHI ──
   // series en el orden de la leyenda de SENAMHI; cada una se muestra u oculta con un clic en la leyenda
@@ -220,7 +221,7 @@
           <label class="campo">Estación<select id="hid-buscar"></select></label></div>
         <div class="hid-mapa" id="hid-mapa"><div class="loading"><span class="spin"></span>Cargando el mapa…</div></div>
         <div class="hid-ley">${[["normal", "Sin alerta"], ["amarillo", "Alerta amarilla"], ["naranja", "Alerta naranja"], ["rojo", "Alerta roja"]].map(([k, t]) => `<span><i style="background:${PUNTO[k]}"></i>${t}</span>`).join("")}
-          ${HIDRO.invitado ? `<span><i style="background:${PUNTO.neutro}"></i>Sin reporte de SENAMHI</span>` : `<span><i class="sinconf"></i>Calculada, sin confirmar con SENAMHI</span><span><i class="verificar"></i>A verificar (sin color de SENAMHI y no pasó los controles)</span>`}<span><i class="sindato"></i>Sin dato reciente</span></div></div>` : ""}
+          ${HIDRO.invitado ? `<span><i style="background:${PUNTO.neutro}"></i>Sin reporte de SENAMHI</span>` : `<span><i class="sinconf"></i>Calculada, sin confirmar con SENAMHI</span><span><i class="verificar"></i>A verificar (sin color de SENAMHI y no pasó los controles)</span>`}${HIDRO.invitado ? "" : `<span><i class="sindato"></i>Sin dato reciente</span>`}</div></div>` : ""}
       <div class="caja"><h3>Situación de los ríos ${pais ? "del Perú" : "de " + esc(r.nombre)}</h3>
         <p>Último dato de cada estación, comparado con el mismo día del año pasado y con el promedio histórico. Haz clic en una fila para ver su gráfico.</p>
         <div class="scroll${pais ? " hid-largo" : ""}"><table class="hid-tabla"><tr>${pais ? "<th>Dirección zonal</th><th>Departamento</th>" : ""}<th>Río</th><th>Estación</th><th>Variable</th><th>Fecha</th><th class="n">Último dato</th><th class="n">Año anterior</th><th class="n">Promedio histórico</th><th>Alerta de SENAMHI</th></tr>
@@ -415,7 +416,7 @@
     if (st === "sin_confirmar") return { fillColor: PUNTO[nivel], color: "#7A5B00", weight: 2.5, dashArray: "3 2" };
     if (st === "a_verificar") return { fillColor: PUNTO.neutro, color: "#C2185B", weight: 2.5, dashArray: "3 2" };
     if (st === "sin_reporte") return { fillColor: PUNTO.neutro, color: "#333", weight: 1.5, dashArray: null };
-    if (st === "sin_dato") return { fillColor: "#F5F5F5", color: "#9AA0AA", weight: 1.5, dashArray: "2 3" };
+    if (st === "sin_dato" && !HIDRO.invitado) return { fillColor: "#F5F5F5", color: "#9AA0AA", weight: 1.5, dashArray: "2 3" };
     return { fillColor: PUNTO.normal, color: "#333", weight: 1.5, dashArray: null };
   }
   async function mapa(caja, estaciones, e0, verHidrograma) {
@@ -455,7 +456,7 @@
     estaciones.filter((e) => e.lat != null).forEach((e) => {
       const p = L.circleMarker([e.lat, e.lon], { radius: 6, fillOpacity: 1, ...estiloDe(e) }), al = paraInvitado(e.alerta);
       p.bindTooltip(`${titulo(e.estacion)} · ${titulo(e.rio)}`, { direction: "top", offset: [0, -6] });
-      p.bindPopup(`<div class="hid-pop"><b>${esc(titulo(e.estacion))}</b><span>${esc(titulo(e.rio))} · ${esc(ZONAS[e.zonal] || "")}${e.departamento ? " · " + esc(titulo(e.departamento)) : ""}</span>${ultimo(e)}${al && al.estado !== "sin_umbral" ? `<div class="hid-al"><b>${esc(al.texto)}</b>${al.motivos.length ? `<ul>${al.motivos.map((m) => `<li>${esc(m)}</li>`).join("")}</ul>` : ""}</div>` : ""}<button class="btn chico" type="button" data-ver="${esc(e.codigo)}">Ver hidrograma</button></div>`);
+      p.bindPopup(`<div class="hid-pop"><b>${esc(titulo(e.estacion))}</b><span>${esc(titulo(e.rio))} · ${esc(ZONAS[e.zonal] || "")}${e.departamento ? " · " + esc(titulo(e.departamento)) : ""}</span>${ultimo(e)}${al && al.texto && al.estado !== "sin_umbral" ? `<div class="hid-al"><b>${esc(al.texto)}</b>${al.motivos.length ? `<ul>${al.motivos.map((m) => `<li>${esc(m)}</li>`).join("")}</ul>` : ""}</div>` : ""}<button class="btn chico" type="button" data-ver="${esc(e.codigo)}">Ver hidrograma</button></div>`);
       p.on("popupopen", (ev) => { const b = ev.popup.getElement().querySelector("[data-ver]"); if (b) b.onclick = async () => { m.closePopup(); await salir(); verHidrograma(e.codigo); }; });
       puntos[e.codigo] = { p, e };
     });

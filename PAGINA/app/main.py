@@ -481,11 +481,15 @@ def hidrologia_crudo_descargar():
 
 
 @app.get("/v1/hidrologia/estaciones", dependencies=[Depends(acceso)])
-def hidrologia_estaciones(departamento: str = Query(..., pattern="^(16|22|25|todos)$")):
-    """Estaciones del departamento con datos, sus variables, años hidrológicos y el último dato."""
+def hidrologia_estaciones(request: Request, departamento: str = Query(..., pattern="^(16|22|25|todos)$")):
+    """Estaciones del departamento con datos, sus variables, años hidrológicos y el último dato. A un invitado no se le envía
+    el doble control de las alertas (solo lo que publica SENAMHI)."""
     if not hidrologia.hay_datos():
         return {"estaciones": [], "resumen": {"hay": False}}
-    return {"estaciones": hidrologia.estaciones_de(departamento), "resumen": hidrologia.estado()}
+    est = hidrologia.estaciones_de(departamento)
+    if getattr(request.state, "invitado", None):
+        est = hidrologia.estaciones_publicas(est)
+    return {"estaciones": est, "resumen": hidrologia.estado()}
 
 
 @app.get("/v1/hidrologia/serie", dependencies=[Depends(acceso)])

@@ -478,3 +478,19 @@ def test_paquete_para_compartir(cliente):
 
 def filas_csv_diario(cliente):
     return filas(cliente.get("/v1/hidrologia/descargar?archivo=diario"))
+
+
+def test_alertas_publicas_para_invitados():
+    """Al invitado no le llega el doble control: ni estado interno, ni alerta calculada, ni color leído, ni motivos."""
+    from app.hidrologia import hidrologia as h
+    base = {"nivel": "amarilla", "baja": False, "calculada": "amarilla", "senamhi": "amarilla", "motivos": ["umbral"]}
+    est = [{"estacion": "X", "alerta": {**base, "estado": "confirmada", "texto": "Amarilla · crecida · confirmada", "variable": "nivel"},
+            "variables": {"nivel": {"ultimo": {"valor": 1.0, "alerta": {**base, "estado": "sin_confirmar", "texto": "Amarilla · crecida · sin confirmar"}}},
+                          "caudal": {"ultimo": None}}}]
+    pub = h.estaciones_publicas(est)
+    a, v = pub[0]["alerta"], pub[0]["variables"]["nivel"]["ultimo"]["alerta"]
+    assert a == {"variable": "nivel", "estado": "senamhi", "nivel": "amarilla", "baja": False, "texto": "Amarilla · crecida", "motivos": []}
+    assert v == {"estado": "sin_reporte", "nivel": None, "baja": None, "texto": "Sin reporte de SENAMHI", "motivos": []}
+    assert est[0]["alerta"]["estado"] == "confirmada" and est[0]["variables"]["nivel"]["ultimo"]["alerta"]["motivos"] == ["umbral"]   # el catálogo no cambia
+    assert h._alerta_publica({"estado": "senamhi", "nivel": "roja", "baja": None, "texto": "Según SENAMHI: Roja", "motivos": ["m"], "calculada": "normal"})["texto"] == "Roja"
+    assert h._alerta_publica({"estado": "sin_dato", "nivel": None, "baja": None, "texto": "Sin dato reciente", "motivos": ["m"]})["texto"] == ""
